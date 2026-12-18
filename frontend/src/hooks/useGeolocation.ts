@@ -26,11 +26,7 @@ export function useGeolocation() {
           coordinates: { lat: coords.latitude, lng: coords.longitude },
           accuracyM: coords.accuracy,
         }),
-      (error) =>
-        setState({
-          status: 'failed',
-          reason: FAILURE_REASONS[error.code as 1 | 2 | 3] ?? 'unavailable',
-        }),
+      (error) => setState({ status: 'failed', reason: FAILURE_REASONS[error.code as 1 | 2 | 3] }),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
     );
   }, []);

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { coordinatesSchema, dataSourceSchema } from './common.js';
 
-export const tripStatusSchema = z.enum(['draft', 'confirmed', 'active', 'completed', 'cancelled']);
+export const tripStatusSchema = z.enum(['confirmed', 'active', 'completed', 'cancelled']);
 export type TripStatus = z.infer<typeof tripStatusSchema>;
 
 export const stopKindSchema = z.enum(['origin', 'waypoint', 'destination']);
@@ -10,7 +10,7 @@ export type StopKind = z.infer<typeof stopKindSchema>;
 export const tripStopSchema = z.object({
   position: z.number().int().nonnegative(),
   kind: stopKindSchema,
-  /** The user's own words, such as "gas". Provider names are not stored. */
+  /** What the user calls the stop, such as "gas" or "Avalon Mall". Addresses are not stored. */
   label: z.string(),
   placeId: z.string().nullable(),
   /** Place IDs only mean something to the provider that issued them. */

@@ -5,8 +5,7 @@ import { apiClient } from './api-client';
 export async function getRoute(origin: Coordinates, stops: { location: Coordinates }[]) {
   const response = await apiClient.post('/directions', directionsResponseSchema, {
     origin,
-    // Parking was already checked when the trip was planned.
-    stops: stops.map(({ location }) => ({ location, wheelchairAccessibleParking: null })),
+    stops: stops.map(({ location }) => location),
   });
   return response.route;
 }

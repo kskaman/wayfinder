@@ -90,19 +90,15 @@ beforeEach(() => {
     if (method !== 'GET') sent.push({ method, path, body: body && JSON.parse(String(body)) });
     if (path === '/directions') {
       const leg = { distanceM: 3003, durationS };
-      const { stops } = JSON.parse(String(body)) as { stops: { location: typeof mall }[] };
+      const { stops } = JSON.parse(String(body)) as { stops: (typeof mall)[] };
       const route = {
         distanceM: leg.distanceM * stops.length,
         durationS: durationS * stops.length,
         legs: stops.map(() => leg),
-        path: [start, ...stops.map(({ location }) => location)],
+        path: [start, ...stops],
         traffic: null,
       };
-      return Response.json({
-        source: 'simulated',
-        route,
-        stops: stops.map(() => ({ accessibleParking: 'not_required' })),
-      });
+      return Response.json({ source: 'simulated', route });
     }
     if (path === '/plans') return Response.json(changedPlan);
     if (method === 'PUT' && changeFails) {

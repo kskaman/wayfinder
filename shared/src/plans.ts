@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { coordinatesSchema, dataSourceSchema } from './common.js';
-import { MAX_STOPS, requirementStatusSchema, routeSchema } from './directions.js';
+import { MAX_STOPS, routeSchema } from './directions.js';
 import { placeSchema } from './places.js';
 import { saveTripRequestSchema } from './trips.js';
 
@@ -47,7 +47,7 @@ export const planRequestSchema = z
   });
 export type PlanRequestBody = z.infer<typeof planRequestSchema>;
 
-/** What the user typed to find the place. Provider names are not stored. */
+/** What the user typed to find the place. This is the name that is stored with the trip. */
 const labelSchema = z.string().trim().min(1).max(60);
 const chosenPlaceSchema = z.strictObject({ label: labelSchema, place: placeSchema });
 
@@ -69,7 +69,11 @@ export const planCheckSchema = z.object({
     'opening_hours',
   ]),
   strength: z.enum(['must', 'prefer']),
-  status: requirementStatusSchema.exclude(['not_required']),
+  /**
+   * "not_confirmed" means the provider has no data. The stop is allowed, but the user must be
+   * told. "not_met" means the provider says no.
+   */
+  status: z.enum(['met', 'not_confirmed', 'not_met']),
   /** What the user called the stop this is about. Missing when it is about the whole trip. */
   stopLabel: z.string().optional(),
   /** Only for a missed arrive_by or max_detour. */

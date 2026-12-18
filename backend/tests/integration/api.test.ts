@@ -35,7 +35,7 @@ async function signIn() {
 }
 
 async function addTrip(userId: string, label: string) {
-  const [trip] = await db.insert(trips).values({ userId }).returning();
+  const [trip] = await db.insert(trips).values({ userId, status: 'confirmed' }).returning();
   await db.insert(tripStops).values([
     { tripId: trip!.id, position: 1, kind: 'destination', label },
     { tripId: trip!.id, position: 0, kind: 'origin', label: 'Home' },
@@ -117,8 +117,8 @@ describe('place search', () => {
 
 describe('directions', () => {
   const origin = { lat: 47.56, lng: -52.71 };
-  const fuel = { location: { lat: 47.558, lng: -52.728 }, wheelchairAccessibleParking: true };
-  const mall = { location: { lat: 47.571, lng: -52.741 }, wheelchairAccessibleParking: null };
+  const fuel = { lat: 47.558, lng: -52.728 };
+  const mall = { lat: 47.571, lng: -52.741 };
 
   async function getDirections(body: object) {
     const { agent } = await signIn();
@@ -134,23 +134,8 @@ describe('directions', () => {
     expect(body.route.durationS).toBe(body.route.legs[0].durationS + body.route.legs[1].durationS);
   });
 
-  it.each([
-    { parking: true, required: true, expected: 'met' },
-    { parking: false, required: true, expected: 'not_met' },
-    { parking: null, required: true, expected: 'not_confirmed' },
-    { parking: null, required: false, expected: 'not_required' },
-  ])('reports parking $parking, required $required as $expected', async (example) => {
-    const stop = {
-      ...mall,
-      wheelchairAccessibleParking: example.parking,
-      accessibleParkingRequired: example.required,
-    };
-    const { body } = await getDirections({ origin, stops: [stop] });
-    expect(body.stops).toEqual([{ accessibleParking: example.expected }]);
-  });
-
   it('says so when no road connects the places', async () => {
-    const overseas = { ...mall, location: { lat: 51.5, lng: -0.12 } };
+    const overseas = { lat: 51.5, lng: -0.12 };
     const { status, body } = await getDirections({ origin, stops: [overseas] });
     expect(status).toBe(422);
     expect(body.error.code).toBe('NO_ROUTE');

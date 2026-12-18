@@ -18,17 +18,11 @@ import {
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
-export const tripStatus = pgEnum('trip_status', [
-  'draft',
-  'confirmed',
-  'active',
-  'completed',
-  'cancelled',
-]);
+export const tripStatus = pgEnum('trip_status', ['confirmed', 'active', 'completed', 'cancelled']);
 export const stopKind = pgEnum('stop_kind', ['origin', 'waypoint', 'destination']);
 export const placeSource = pgEnum('place_source', ['tomtom', 'simulated']);
 export const preferenceStrength = pgEnum('preference_strength', ['must', 'prefer']);
-export const evaluationOutcome = pgEnum('evaluation_outcome', ['success', 'fallback', 'failure']);
+export const evaluationOutcome = pgEnum('evaluation_outcome', ['success', 'failure']);
 
 /** Anonymous: no name, email or device details are collected. */
 export const users = pgTable('users', {
@@ -58,7 +52,7 @@ export const trips = pgTable(
   {
     id: id(),
     userId: userId(),
-    status: tripStatus('status').notNull().default('draft'),
+    status: tripStatus('status').notNull(),
     arriveBy: timestamp('arrive_by', { withTimezone: true }),
     arriveByStrength: preferenceStrength('arrive_by_strength').notNull().default('must'),
     /** The plan this came from. Unique, so confirming a plan twice saves one trip. */
@@ -73,8 +67,9 @@ export const trips = pgTable(
 );
 
 /**
- * The label is the user's own word, such as "gas". Everything that came from the maps provider
- * (the place ID and coordinates) is removed when the trip ends or expires, whichever is first.
+ * The label is what the user calls the stop, such as "gas". If they picked it from a list, it can
+ * be the name of the place. The place ID and coordinates come from the maps provider, and are
+ * removed when the trip ends or expires, whichever is first.
  */
 export const tripStops = pgTable(
   'trip_stops',

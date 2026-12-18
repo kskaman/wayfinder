@@ -7,15 +7,13 @@ import { useDeleteAllTrips, useDeleteTrip, useTrips } from '../hooks/useTrips';
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
 const STATUS_TEXT: Record<TripStatus, string> = {
-  draft: 'Draft',
   confirmed: 'Saved',
   active: 'In progress',
   completed: 'Completed',
   cancelled: 'Ended early',
 };
 
-const describeTrip = (trip: Trip) =>
-  trip.stops.map((stop) => stop.label).join(' → ') || 'Trip without stops';
+const describeTrip = (trip: Trip) => trip.stops.map((stop) => stop.label).join(' → ');
 
 export function HistoryPage() {
   const trips = useTrips();

@@ -43,6 +43,13 @@
       "when": 1797635150863,
       "tag": "0005_store_fewer_map_results",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797636586548,
+      "tag": "0006_remove_unused_values",
+      "breakpoints": true
     }
   ]
 }
