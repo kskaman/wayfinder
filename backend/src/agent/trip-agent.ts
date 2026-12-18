@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import {
   AI_PRICES,
   AI_TURN_TIMEOUT_MS,
+  CACHE_WRITE_FACTOR,
   MAX_AI_ROUNDS,
   MAX_LOOKUPS_PER_TURN,
   MAX_REMEMBERED_TURNS,
@@ -125,16 +126,13 @@ export class TripAgent {
     }
 
     const { inputTokens, outputTokens } = response.usage;
-    const price = AI_PRICES[this.ai.model];
     const isComplete = response.status === 'complete';
     record({
       outcome: isComplete ? 'success' : 'failure',
       errorCode: isComplete ? null : response.status,
       inputTokens,
       outputTokens,
-      costUsd:
-        price &&
-        ((inputTokens * price.input + outputTokens * price.output) / 1_000_000).toFixed(6),
+      costUsd: calculateCost(this.ai.model, response.usage),
     });
     // A reply that was cut short can hold half a tool call that still looks valid.
     if (!isComplete) throw unavailable();
@@ -207,6 +205,19 @@ export class TripAgent {
     state.lookupsLeft--;
     return (await this.places.search({ query, near })).places;
   }
+}
+
+/** Returns nothing for a model whose price is unknown, instead of a wrong amount. */
+export function calculateCost(model: string, usage: AiResponse['usage']): string | undefined {
+  const price = AI_PRICES[model];
+  if (!price) return undefined;
+  const { inputTokens, cacheReadTokens = 0, cacheWriteTokens = 0, outputTokens } = usage;
+  const fullPriceTokens = inputTokens - cacheReadTokens - cacheWriteTokens;
+  const microDollars =
+    (fullPriceTokens + cacheWriteTokens * CACHE_WRITE_FACTOR) * price.input +
+    cacheReadTokens * price.cacheRead +
+    outputTokens * price.output;
+  return (microDollars / 1_000_000).toFixed(6);
 }
 
 function searchCenter(

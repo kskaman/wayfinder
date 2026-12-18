@@ -19,11 +19,13 @@ export const CONVERSATION_TTL_MS = 120 * MINUTE_MS;
 export const MAX_CONVERSATIONS = 1_000;
 
 /** US dollars per million tokens, from Anthropic's price list in December 2026. */
-export const AI_PRICES: Record<string, { input: number; output: number }> = {
-  'claude-opus-5-5': { input: 4, output: 20 },
-  'claude-sonnet-5-5': { input: 2, output: 10 },
-  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+export const AI_PRICES: Record<string, { input: number; cacheRead: number; output: number }> = {
+  'claude-opus-5-5': { input: 4, cacheRead: 0.2, output: 20 },
+  'claude-sonnet-5-5': { input: 2, cacheRead: 0.1, output: 10 },
+  'claude-haiku-5-5': { input: 0.1, cacheRead: 0.01, output: 0.5 },
 };
+/** Storing text in the cache costs a little more than sending it normally. */
+export const CACHE_WRITE_FACTOR = 1.25;
 
 export const MAPS_TIMEOUT_MS = 5_000;
 export const MAX_PLACE_RESULTS = 5;

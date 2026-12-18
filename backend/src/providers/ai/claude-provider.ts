@@ -24,13 +24,17 @@ export class ClaudeProvider implements AiProvider {
         model: this.model,
         max_tokens: MAX_TOKENS,
         output_config: { effort: 'low' },
-        system,
+        // Tools and instructions never change, so repeats are read from the cache at a discount.
+        system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         tools: tools.map(toClaudeTool),
         messages: messages.map(toClaudeMessage),
       },
       { signal },
     );
 
+    const { usage } = response;
+    const cacheReadTokens = usage.cache_read_input_tokens ?? 0;
+    const cacheWriteTokens = usage.cache_creation_input_tokens ?? 0;
     return {
       status: toStatus(response.stop_reason),
       toolCalls: response.content
@@ -38,8 +42,11 @@ export class ClaudeProvider implements AiProvider {
         .map(({ id, name, input }) => ({ id, name, input })),
       raw: response.content,
       usage: {
-        inputTokens: response.usage.input_tokens,
-        outputTokens: response.usage.output_tokens,
+        // Claude counts cached tokens separately.
+        inputTokens: usage.input_tokens + cacheReadTokens + cacheWriteTokens,
+        cacheReadTokens,
+        cacheWriteTokens,
+        outputTokens: usage.output_tokens,
       },
     };
   }

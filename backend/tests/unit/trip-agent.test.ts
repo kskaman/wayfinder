@@ -1,7 +1,7 @@
 import type { Place, PlaceSearchRequest } from '@wayfinder/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { Conversation } from '../../src/agent/conversation.js';
-import { TripAgent } from '../../src/agent/trip-agent.js';
+import { calculateCost, TripAgent } from '../../src/agent/trip-agent.js';
 import { MAX_AI_ROUNDS, MAX_LOOKUPS_PER_TURN } from '../../src/config/constants.js';
 import type { EvaluationEvent } from '../../src/models/evaluation-event.model.js';
 import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
@@ -199,6 +199,18 @@ describe('when a service fails', () => {
     const { run } = setUp([new Error('overloaded')]);
     await expect(run()).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
   });
+});
+
+it('prices cached and normal tokens separately', () => {
+  const usage = {
+    inputTokens: 3_000_000,
+    cacheReadTokens: 1_000_000,
+    cacheWriteTokens: 1_000_000,
+    outputTokens: 1_000_000,
+  };
+  // Opus: 1M at $4, 1M written at $5, 1M read at $0.20 and 1M output at $20.
+  expect(calculateCost('claude-opus-5-5', usage)).toBe('29.200000');
+  expect(calculateCost('some-new-model', usage)).toBeUndefined();
 });
 
 describe('untrusted place content', () => {

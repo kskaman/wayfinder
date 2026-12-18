@@ -28,15 +28,27 @@ const DESTINATION_ID = 'destination';
 /** "By 00:30", said at 23:50, means tomorrow. "By 16:30", said at 17:00, is too late. */
 const NEXT_DAY_WITHIN_MS = DAY_MS / 4;
 
+type PlanServiceOptions = {
+  /** The evaluation fixes the clock and collects the measurements itself. */
+  now?: () => Date;
+  storeEvents?: (events: EvaluationEvent[]) => Promise<void>;
+};
+
 /** Turns a message into a checked plan. Nothing is saved until the user confirms it. */
 export class PlanService {
   private readonly conversations = new ConversationStore();
+  private readonly now: () => Date;
+  private readonly storeEvents: (events: EvaluationEvent[]) => Promise<void>;
 
   constructor(
     private readonly agent: TripAgent | null,
     private readonly planner: TripPlannerService,
     private readonly source: DataSource,
-  ) {}
+    { now, storeEvents }: PlanServiceOptions = {},
+  ) {
+    this.now = now ?? (() => new Date());
+    this.storeEvents = storeEvents ?? evaluationEventModel.addMany;
+  }
 
   async plan(userId: string, body: PlanRequestBody, traceId: string): Promise<PlanResponse> {
     if (!this.agent) {
@@ -47,7 +59,7 @@ export class PlanService {
     }
     const conversation = this.openConversation(userId, body);
     const message = body.message ?? describeChoice(conversation, body.chosenPlaceId!);
-    const now = new Date();
+    const now = this.now();
     const events: EvaluationEvent[] = [];
     try {
       const decision = await this.agent.run({
@@ -62,9 +74,9 @@ export class PlanService {
       return await this.solve(conversation, message, decision.proposal, now, body.timeZone);
     } finally {
       // Measurements must never be the reason that a plan fails.
-      void evaluationEventModel
-        .addMany(events)
-        .catch((err: unknown) => logger.error({ err }, 'Could not store evaluation events'));
+      void this.storeEvents(events).catch((err: unknown) => 
+        logger.error({ err }, 'Could not store evaluation events'),
+      );
     }
   }
 
@@ -92,7 +104,7 @@ export class PlanService {
       maxDetour: null,
       cannotVerify: [],
     };
-    return this.solve(conversation, 'Chose the places by hand.', proposal, new Date(), 'UTC');
+    return this.solve(conversation, 'Chose the places by hand.', proposal, this.now(), 'UTC');
   }
 
   /** Saves a plan the user has seen. Safe to repeat: the same plan is only saved once. */

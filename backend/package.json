@@ -7,6 +7,9 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "eval": "tsx evals/run.ts",
+    "eval:report": "tsx evals/report.ts",
+    "ai:stats": "tsx src/scripts/ai-stats.ts",
     "check:setup": "tsx src/scripts/check-setup.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate-cli.ts"

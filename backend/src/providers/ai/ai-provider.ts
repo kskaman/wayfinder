@@ -33,5 +33,11 @@ export type AiResponse = {
   status: 'complete' | 'truncated' | 'refused';
   toolCalls: AiToolCall[];
   raw: unknown;
-  usage: { inputTokens: number; outputTokens: number };
+  usage: {
+    /** Everything that was sent, including the two cached parts below. */
+    inputTokens: number;
+    cacheReadTokens?: number;
+    cacheWriteTokens?: number;
+    outputTokens: number;
+  };
 };

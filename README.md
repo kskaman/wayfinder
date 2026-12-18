@@ -18,7 +18,8 @@ and never from the model.
 | Choosing places by hand when the AI is slow or unavailable | Built |
 | Confirming, saving, viewing and deleting trips | Built |
 | Live location, rerouting after a wrong turn, and a labelled simulated drive | Built |
-| AI evaluation suite, prompt-injection tests, changing a trip while driving | Planned |
+| AI evaluation with 31 cases on three models, including prompt injection | Built |
+| Changing a trip while driving | Planned |
 
 Automated tests use simulated data only, and never call a paid service.
 
@@ -49,6 +50,7 @@ backend/src/
   config/        Environment variables and constants
   scripts/       Command-line tools, such as the setup check
   utils/         Small shared helpers
+backend/evals/   Test requests for a real AI model, and their saved results
 frontend/src/
   pages/         One component per screen
   components/    UI grouped by area: layout, location, map, places, plan, drive, ui
@@ -59,6 +61,7 @@ frontend/src/
   styles/        Theme and global styles
 shared/src/      Request and response schemas used by both sides
 docker/          Database setup
+docs/            Test cases and results
 ```
 
 ## Run it locally
@@ -122,6 +125,20 @@ The model never receives coordinates, only place names and the user's message.
 ```sh
 pnpm typecheck
 pnpm test        # needs the database running
+```
+
+These are free, and GitHub Actions runs them on every push.
+
+### AI evaluation
+
+[docs/test-cases.md](docs/test-cases.md) lists every case with its expected result, actual result and
+pass or fail. Claude Opus 5.5 passed 93 of 93 runs, Sonnet 5.5 passed 89 and Haiku 5.5 passed 87, so the app uses
+Opus. The cases use a made-up city, so they test the AI and not the traffic of the day.
+
+```sh
+pnpm eval --model claude-opus-5-5 --repeat 3 --max-usd 2   # calls Claude, about $1.25
+pnpm eval:report                                           # free, writes docs/test-cases.md
+pnpm ai:stats                                              # speed, errors and cost in real use
 ```
 
 ## AI coding tools

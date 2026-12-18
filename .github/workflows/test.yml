@@ -1,0 +1,27 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The example values are enough: tests use simulated maps and a scripted model, not real keys.
+      - run: cp .env.example .env
+      - run: pnpm db:up
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

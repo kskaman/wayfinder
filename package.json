@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @wayfinder/backend --filter @wayfinder/frontend dev",
     "check:setup": "pnpm --silent --filter @wayfinder/backend check:setup",
+    "eval": "pnpm --silent --filter @wayfinder/backend eval",
+    "eval:report": "pnpm --silent --filter @wayfinder/backend eval:report",
+    "ai:stats": "pnpm --silent --filter @wayfinder/backend ai:stats",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @wayfinder/backend db:generate",

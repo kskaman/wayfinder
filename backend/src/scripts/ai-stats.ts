@@ -1,0 +1,28 @@
+import { sql } from 'drizzle-orm';
+import { db, pool } from '../db/client.js';
+import { evaluationEvents as events } from '../db/schema.js';
+
+/** Shows how the AI has been doing in real use. The events hold no text from users. */
+
+const seconds = (fraction: number) =>
+  sql<number>`round((percentile_cont(${sql.raw(String(fraction))}) within group (order by ${events.latencyMs}) / 1000)::numeric, 1)::float`;
+
+const rows = await db
+  .select({
+    step: events.step,
+    model: events.model,
+    prompt: events.promptVersion,
+    calls: sql<number>`count(*)::int`,
+    failed: sql<number>`(count(*) filter (where ${events.outcome} = 'failure'))::int`,
+    errors: sql<string>`coalesce(string_agg(distinct ${events.errorCode}, ', '), '')`,
+    middleS: seconds(0.5),
+    p95S: seconds(0.95),
+    usd: sql<number>`coalesce(sum(${events.costUsd}), 0)::float`,
+  })
+  .from(events)
+  .groupBy(events.step, events.model, events.promptVersion)
+  .orderBy(events.step);
+
+if (rows.length === 0) console.log('No AI events yet. Plan a trip by text first.');
+else console.table(rows);
+await pool.end();
