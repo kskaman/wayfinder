@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   check,
   doublePrecision,
   index,
@@ -59,6 +60,7 @@ export const trips = pgTable(
     userId: userId(),
     status: tripStatus('status').notNull().default('draft'),
     arriveBy: timestamp('arrive_by', { withTimezone: true }),
+    arriveByStrength: preferenceStrength('arrive_by_strength').notNull().default('must'),
     /** The plan this came from. Unique, so confirming a plan twice saves one trip. */
     planId: uuid('plan_id').unique(),
     createdAt: createdAt(),
@@ -90,6 +92,9 @@ export const tripStops = pgTable(
     placeSource: placeSource('place_source'),
     /** How long the user plans to stay, to work out later arrival times. */
     visitS: integer('visit_s').notNull().default(0),
+    /** What the user asked for, so that a change while driving does not lose it. */
+    optional: boolean('optional').notNull().default(false),
+    accessibleParking: preferenceStrength('accessible_parking'),
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),
     coordinatesExpireAt: timestamp('coordinates_expire_at', { withTimezone: true }),
@@ -97,10 +102,7 @@ export const tripStops = pgTable(
   (t) => [
     unique('trip_stops_position_unique').on(t.tripId, t.position),
     check('trip_stops_position_valid', sql`${t.position} >= 0`),
-    check(
-      'trip_stops_place_complete',
-      sql`num_nonnulls(${t.placeId}, ${t.placeSource}) IN (0, 2)`,
-    ),
+    check('trip_stops_place_complete', sql`num_nonnulls(${t.placeId}, ${t.placeSource}) IN (0, 2)`),
     check(
       'trip_stops_coordinates_complete',
       sql`num_nonnulls(${t.lat}, ${t.lng}, ${t.coordinatesExpireAt}) IN (0, 3)`,

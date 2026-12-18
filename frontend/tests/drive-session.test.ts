@@ -16,8 +16,14 @@ const at = (east: number, north = 0): Coordinates => ({
   lat: 47.5 + north / 111_320,
   lng: -52.7 + east / (111_320 * Math.cos((47.5 * Math.PI) / 180)),
 });
-const gas: DriveStop = { number: 1, label: 'gas', location: at(2000), visitS: 600 };
-const mall: DriveStop = { number: 2, label: 'mall', location: at(5000), visitS: 0 };
+const gas: DriveStop = { number: 1, label: 'gas', placeId: 'gas', location: at(2000), visitS: 600 };
+const mall: DriveStop = {
+  number: 2,
+  label: 'mall',
+  placeId: 'mall',
+  location: at(5000),
+  visitS: 0,
+};
 
 function straightRoute(origin: Coordinates, stops: DriveStop[], slowdown = 1): Route {
   const path = [origin, ...stops.map((stop) => stop.location)];
@@ -38,7 +44,7 @@ function straightRoute(origin: Coordinates, stops: DriveStop[], slowdown = 1): R
 async function startDrive(stops = [gas, mall]) {
   let clock = 0;
   const getRoute = vi.fn(async (origin: Coordinates, to: DriveStop[]) => straightRoute(origin, to));
-  const session = new DriveSession(stops, getRoute, () => clock);
+  const session = new DriveSession(stops, getRoute, 1, () => clock);
   const move = async (location: Coordinates, { accuracyM = 5, afterS = 1 } = {}) => {
     clock += afterS * 1000;
     session.onFix({ location, accuracyM, at: clock });
@@ -134,6 +140,7 @@ it('does not count a stop as reached while the road there is still long', async 
   const session = new DriveSession(
     [stop],
     async () => ({ ...route, legs }),
+    1,
     () => 0,
   );
   session.onFix({ location: origin, accuracyM: 5, at: 0 });
@@ -180,6 +187,36 @@ it('ignores a route that arrives after the driver reached the stop', async () =>
 });
 
 afterEach(() => void vi.useRealTimers());
+
+it('replaces only the stops ahead when the trip is changed', async () => {
+  const { move, session, getRoute } = await startDrive();
+  expect((await move(at(1990))).progress.phase).toBe('at_stop');
+
+  const pharmacy = { label: 'pharmacy', placeId: 'pharmacy', location: at(3000), visitS: 900 };
+  const { number: _, ...end } = mall;
+  session.changeStops([pharmacy, end]);
+  await Promise.resolve();
+  const state = await move(at(2000));
+  expect(state.stops.map((stop) => `${stop.number} ${stop.label}`)).toEqual([
+    '1 gas',
+    '2 pharmacy',
+    '3 mall',
+  ]);
+  expect(state.nextNumber).toBe(2);
+  expect(getRoute.mock.lastCall![1].map((stop) => stop.label)).toEqual(['pharmacy', 'mall']);
+});
+
+it('drops a route for the old stops that arrives after a change', async () => {
+  const { move, getRoute, session } = await startDrive();
+  let answer = (_: Route) => {};
+  getRoute.mockReturnValueOnce(new Promise<Route>((resolve) => (answer = resolve)));
+  await move(at(1000), { afterS: 301 });
+  session.changeStops([{ ...mall }]);
+  answer(straightRoute(at(1000), [gas, mall]));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(getRoute).toHaveBeenCalledTimes(3);
+  expect(session.getState().route!.stops.map((stop) => stop.label)).toEqual(['mall']);
+});
 
 it('simulates a whole drive, with a wrong turn and a stop on the way', async () => {
   vi.useFakeTimers();

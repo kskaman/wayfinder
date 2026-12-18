@@ -1,7 +1,12 @@
 import type { TripStatus } from '@wayfinder/shared';
-import { and, asc, desc, eq, inArray, lt, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { trips, tripStops } from '../db/schema.js';
+
+type NewStop = Omit<typeof tripStops.$inferInsert, 'tripId'>;
+type NewPlan = Pick<typeof trips.$inferInsert, 'arriveBy' | 'arriveByStrength'> & {
+  planId: string;
+};
 
 async function findOne(where: SQL | undefined) {
   const [trip] = await db.select().from(trips).where(where);
@@ -62,21 +67,34 @@ export const tripModel = {
   },
 
   /** If two requests race to save one plan, both get the trip that was saved first. */
-  async create(
-    userId: string,
-    { planId, arriveBy }: { planId: string; arriveBy: Date | null },
-    stops: Omit<typeof tripStops.$inferInsert, 'tripId'>[],
-  ) {
+  async create(userId: string, plan: NewPlan, stops: NewStop[]) {
     await db.transaction(async (tx) => {
       const [trip] = await tx
         .insert(trips)
-        .values({ userId, planId, arriveBy, status: 'confirmed' })
+        .values({ ...plan, userId, status: 'confirmed' })
         .onConflictDoNothing({ target: trips.planId })
         .returning();
       if (!trip) return;
       await tx.insert(tripStops).values(stops.map((stop) => ({ ...stop, tripId: trip.id })));
     });
-    return (await tripModel.findByPlan(userId, planId))!;
+    return (await tripModel.findByPlan(userId, plan.planId))!;
+  },
+
+  /** Swaps the stops from the first new position on. Does nothing unless the trip is active. */
+  async replaceStops(userId: string, tripId: string, plan: NewPlan, stops: NewStop[]) {
+    await db.transaction(async (tx) => {
+      const [trip] = await tx
+        .update(trips)
+        .set(plan)
+        .where(and(eq(trips.id, tripId), eq(trips.userId, userId), eq(trips.status, 'active')))
+        .returning({ id: trips.id });
+      if (!trip) return;
+      const firstPosition = Math.min(...stops.map((stop) => stop.position));
+      await tx
+        .delete(tripStops)
+        .where(and(eq(tripStops.tripId, tripId), gte(tripStops.position, firstPosition)));
+      await tx.insert(tripStops).values(stops.map((stop) => ({ ...stop, tripId })));
+    });
   },
 
   async deleteOne(userId: string, tripId: string) {

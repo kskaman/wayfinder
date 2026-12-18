@@ -3,7 +3,7 @@ import { MAX_TRIPS_LISTED } from '../config/constants.js';
 import { tripModel } from '../models/trip.model.js';
 import { AppError } from '../utils/app-error.js';
 
-type TripRow = Awaited<ReturnType<typeof tripModel.listByUser>>[number];
+export type TripRow = Awaited<ReturnType<typeof tripModel.listByUser>>[number];
 
 export const toTrip = (row: TripRow): Trip => ({
   id: row.id,
@@ -26,12 +26,12 @@ const ALLOWED_FROM: Record<UpdateTripRequest['status'], TripStatus[]> = {
   cancelled: ['confirmed', 'active', 'cancelled'],
 };
 
-const notFound = () => new AppError('NOT_FOUND', 'That trip does not exist.');
+export const tripNotFound = () => new AppError('NOT_FOUND', 'That trip does not exist.');
 
 export const tripService = {
   async get(userId: string, tripId: string): Promise<TripDetail> {
     const row = await tripModel.findById(userId, tripId);
-    if (!row) throw notFound();
+    if (!row) throw tripNotFound();
     const trip = toTrip(row);
     const stops = row.stops.map(({ lat, lng, visitS, coordinatesExpireAt }, i) => {
       const isUsable = coordinatesExpireAt !== null && coordinatesExpireAt > new Date();
@@ -44,7 +44,7 @@ export const tripService = {
   async updateStatus(userId: string, tripId: string, { status }: UpdateTripRequest): Promise<Trip> {
     const isUpdated = await tripModel.updateStatus(userId, tripId, ALLOWED_FROM[status], status);
     const row = await tripModel.findById(userId, tripId);
-    if (!row) throw notFound();
+    if (!row) throw tripNotFound();
     if (!isUpdated) {
       throw new AppError('CONFLICT', `This trip is already ${row.status}. Plan a new one instead.`);
     }
@@ -58,7 +58,7 @@ export const tripService = {
   async remove(userId: string, tripId: string) {
     // Same answer whether the trip is missing or belongs to someone else.
     if (!(await tripModel.deleteOne(userId, tripId))) {
-      throw notFound();
+      throw tripNotFound();
     }
   },
 

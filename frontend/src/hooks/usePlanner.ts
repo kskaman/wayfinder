@@ -1,15 +1,13 @@
-import type { Coordinates, ManualPlanRequest, PlanResponse } from '@wayfinder/shared';
+import type { Coordinates, DriveContext, ManualPlanRequest, PlanResponse } from '@wayfinder/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createManualPlan, createPlan } from '../services/plan.service';
 
 export type PlannerInput =
-  | { message: string }
-  | { chosenPlaceId: string }
-  | { places: Omit<ManualPlanRequest, 'start'> };
+  { message: string } | { chosenPlaceId: string } | { places: Omit<ManualPlanRequest, 'start'> };
 
 /** Holds the latest answer, which stays on screen while a change to it is being planned. */
-export function usePlanner() {
+export function usePlanner(drive?: DriveContext) {
   const [response, setResponse] = useState<PlanResponse>();
 
   const request = useMutation({
@@ -20,6 +18,8 @@ export function usePlanner() {
             start,
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
             conversationId: response?.conversationId,
+            // Later messages continue the same conversation, which already knows the drive.
+            drive: response ? undefined : drive,
             ...input,
           }),
     onSuccess: setResponse,

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  createChangeTrip,
   createSaveTrip,
   deleteAllTrips,
   deleteTrip,
@@ -16,4 +17,5 @@ export const tripRoutes = (plans: PlanService) =>
     .delete('/', deleteAllTrips)
     .get('/:tripId', getTrip)
     .patch('/:tripId', updateTrip)
+    .put('/:tripId/plan', createChangeTrip(plans))
     .delete('/:tripId', deleteTrip);

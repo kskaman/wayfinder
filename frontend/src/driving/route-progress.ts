@@ -16,6 +16,7 @@ export type DriveStop = {
   /** Matches the number on the map and in the list. */
   number: number;
   label: string;
+  placeId: string;
   location: Coordinates;
   visitS: number;
 };

@@ -33,8 +33,7 @@ import {
 } from './tools.js';
 
 export type AgentDecision =
-  | { type: 'propose'; proposal: TripProposal }
-  | { type: 'ask'; question: string; options: Place[] };
+  { type: 'propose'; proposal: TripProposal } | { type: 'ask'; question: string; options: Place[] };
 
 export type AgentTurn = {
   conversation: Conversation;
@@ -236,7 +235,10 @@ function readProposal(input: unknown, conversation: Conversation): AgentDecision
   const { startRef, destination, stops, order } = proposal;
 
   const refs = [startRef, destination.ref, ...stops.flatMap((stop) => stop.refs)];
-  findPlaces(refs.filter((ref) => ref !== null), conversation);
+  findPlaces(
+    refs.filter((ref) => ref !== null),
+    conversation,
+  );
 
   const ids = new Set(stops.map((stop) => stop.id));
   if (ids.size !== stops.length) throw new ToolInputError('Every stop needs its own id.');
@@ -288,6 +290,7 @@ function describeTurn({ conversation, message, localTime }: AgentTurn) {
       .knownPlaces()
       .map(([ref, place]) => toModelPlace(ref, place, conversation.start)),
     currentTrip: conversation.trip,
+    ...(conversation.drive && { alreadyVisited: conversation.drive.visitedLabels }),
   };
   return `<context>\n${JSON.stringify(context)}\n</context>\n\n<driver>\n${message}\n</driver>`;
 }

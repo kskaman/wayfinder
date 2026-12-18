@@ -42,6 +42,24 @@ export const SYSTEM_CASES: SystemCase[] = [
     test: 'notices when live traffic breaks a deadline that typical times would meet',
   },
   {
+    topic: 'Change while driving',
+    situation: 'The driver adds a pharmacy after one stop was already visited',
+    expected: 'Only the stops ahead change, and only after the driver accepts',
+    test: 'changing a trip while driving it changes only what is ahead, and only after the user accepts it',
+  },
+  {
+    topic: 'Change while driving',
+    situation: 'The trip had a deadline and needed accessible parking',
+    expected: 'The model is told every need again, and what was already visited',
+    test: 'changing a trip while driving it tells the model what is left, with every need the user had',
+  },
+  {
+    topic: 'Change while driving',
+    situation: 'An accepted change cannot be saved',
+    expected: 'The app says so, and the drive goes on with the old trip',
+    test: 'keeps driving the old trip when a change cannot be saved',
+  },
+  {
     topic: 'Model timeout',
     situation: 'The model never answers',
     expected: 'The app stops waiting and reports that the AI is unavailable',

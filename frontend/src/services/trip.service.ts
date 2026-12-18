@@ -12,5 +12,7 @@ export const saveTrip = (body: SaveTripRequest) => apiClient.post('/trips', trip
 export const getTrip = (tripId: string) => apiClient.get(`/trips/${tripId}`, tripDetailSchema);
 export const updateTrip = ({ tripId, ...body }: UpdateTripRequest & { tripId: string }) =>
   apiClient.patch(`/trips/${tripId}`, tripSchema, body);
+export const changeTrip = ({ tripId, ...body }: SaveTripRequest & { tripId: string }) =>
+  apiClient.put(`/trips/${tripId}/plan`, tripSchema, body);
 export const deleteTrip = (tripId: string) => apiClient.delete(`/trips/${tripId}`);
 export const deleteAllTrips = () => apiClient.delete('/trips');

@@ -30,7 +30,10 @@ const TICK_MS = 250;
 const VISIT_TICKS = 3_000 / TICK_MS;
 const WRONG_TURN_M = 800;
 
-export type SimulatedDrive = PositionSource & { takeWrongTurn: () => void };
+export type SimulatedDrive = PositionSource & {
+  takeWrongTurn: () => void;
+  setPaused: (isPaused: boolean) => void;
+};
 
 /** Drives along the planned route, for demonstrations. It must always be labelled on screen. */
 export function simulateDrive(
@@ -41,6 +44,7 @@ export function simulateDrive(
   let location = start;
   let at = Date.now();
   let visitTicks = 0;
+  let isPaused = false;
   /** The route being followed. It differs from the planned one during a wrong turn. */
   let following: DriveRoute | undefined;
   let alongM = 0;
@@ -61,6 +65,7 @@ export function simulateDrive(
   };
 
   const tick = () => {
+    if (isPaused) return;
     const { route, progress } = session.getState();
     if (progress.phase === 'arrived') return stop();
 
@@ -92,7 +97,7 @@ export function simulateDrive(
     if (!route || wrongTurn || progress.phase !== 'driving') return;
     // A real road to a point beside the route, so the car does not drive through houses.
     const target = pointBeside(location, pointAt(route, alongM + 50), WRONG_TURN_M);
-    const stops = [{ number: 0, label: 'wrong turn', location: target, visitS: 0 }];
+    const stops = [{ number: 0, label: 'wrong turn', placeId: '', location: target, visitS: 0 }];
     const origin = location;
     getRoute(origin, stops)
       .then((detour) => {
@@ -104,5 +109,8 @@ export function simulateDrive(
   };
 
   tick();
-  return { stop, takeWrongTurn };
+  const setPaused = (paused: boolean) => {
+    isPaused = paused;
+  };
+  return { stop, takeWrongTurn, setPaused };
 }

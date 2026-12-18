@@ -45,7 +45,13 @@ const option = (planId: string, checks: PlanCheck[]): PlanOption => ({
   },
 });
 
-const solved = { conversationId: uuid(1), source: 'simulated' as const, departAt, optionsCompared: 2 };
+const solved = {
+  arriveBy: null,
+  conversationId: uuid(1),
+  source: 'simulated' as const,
+  departAt,
+  optionsCompared: 2,
+};
 const planned: PlanResponse = {
   ...solved,
   outcome: 'planned',

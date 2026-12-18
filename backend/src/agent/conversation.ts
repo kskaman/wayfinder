@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Coordinates, Place, PlanOption } from '@wayfinder/shared';
+import type { Coordinates, DriveContext, Place, PlanOption } from '@wayfinder/shared';
 import { CONVERSATION_TTL_MS, MAX_CONVERSATIONS } from '../config/constants.js';
 import type { TripProposal } from './tools.js';
 
@@ -16,6 +16,10 @@ export class Conversation {
   readonly turns: { driver: string; app: string }[] = [];
   trip: TripProposal | null = null;
   offer: Offer | null = null;
+  /** Every plan that was shown, as the trip it would become. */
+  readonly settledTrips = new Map<string, TripProposal>();
+  /** Set while the trip is being driven. */
+  drive: (DriveContext & { visitedLabels: string[] }) | null = null;
 
   private readonly places = new Map<string, Place>();
   private readonly refs = new Map<string, string>();

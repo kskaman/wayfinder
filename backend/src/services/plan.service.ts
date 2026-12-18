@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  Coordinates,
   DataSource,
+  DriveContext,
   Itinerary,
   ManualPlanRequest,
   Place,
@@ -19,9 +21,10 @@ import { tripModel } from '../models/trip.model.js';
 import type { Plan } from '../planning/optimizer.js';
 import { estimateStopDuration } from '../planning/stop-duration.js';
 import { AppError } from '../utils/app-error.js';
-import { fromLocalTime, toLocalTime } from '../utils/local-time.js';
+import { fromLocalTime, toClockTime, toLocalTime } from '../utils/local-time.js';
 import { logger } from '../utils/logger.js';
-import { toTrip } from './trip.service.js';
+import { resumeTrip, settleTrip, withoutVisited } from './saved-trip.js';
+import { toTrip, tripNotFound } from './trip.service.js';
 import type { PlanRequest, RoutedPlan, TripPlannerService } from './trip-planner.service.js';
 
 const DESTINATION_ID = 'destination';
@@ -57,7 +60,7 @@ export class PlanService {
         'Planning by text is switched off. You can choose the places yourself.',
       );
     }
-    const conversation = this.openConversation(userId, body);
+    const conversation = await this.openConversation(userId, body);
     const message = body.message ?? describeChoice(conversation, body.chosenPlaceId!);
     const now = this.now();
     const events: EvaluationEvent[] = [];
@@ -74,7 +77,7 @@ export class PlanService {
       return await this.solve(conversation, message, decision.proposal, now, body.timeZone);
     } finally {
       // Measurements must never be the reason that a plan fails.
-      void this.storeEvents(events).catch((err: unknown) => 
+      void this.storeEvents(events).catch((err: unknown) =>
         logger.error({ err }, 'Could not store evaluation events'),
       );
     }
@@ -112,33 +115,104 @@ export class PlanService {
     const saved = await tripModel.findByPlan(userId, planId);
     if (saved) return toTrip(saved);
 
-    const offer = this.conversations.find(userId, conversationId)?.offer;
-    const itinerary = offer?.options.find((option) => option.planId === planId)?.itinerary;
-    if (!offer || !itinerary) {
-      throw new AppError('NOT_FOUND', 'That plan is out of date. Please plan the trip again.');
-    }
-    const coordinatesExpireAt = new Date(Date.now() + COORDINATES_TTL_MS);
-    const trip = await tripModel.create(userId, { planId, arriveBy: offer.arriveBy }, [
+    const { plan, stops } = this.findOffer(userId, { conversationId, planId });
+    const trip = await tripModel.create(userId, plan, [
       // Where the user was is not needed later, so it is not stored.
       { position: 0, kind: 'origin', label: 'Start' },
-      ...itinerary.stops.map(({ label, place, arriveAt, leaveAt }, i) => ({
-        position: i + 1,
-        kind: i === itinerary.stops.length - 1 ? ('destination' as const) : ('waypoint' as const),
-        label,
-        placeId: place.placeId,
-        placeSource: this.source,
-        visitS: Math.round((Date.parse(leaveAt) - Date.parse(arriveAt)) / 1000),
-        ...place.location,
-        coordinatesExpireAt,
-      })),
+      ...stops.map((stop, i) => ({ ...stop, position: i + 1 })),
     ]);
     return toTrip(trip);
   }
 
-  private openConversation(userId: string, { conversationId, start }: PlanRequestBody) {
+  /** Puts an accepted change into the trip being driven. Visited stops stay as they are. */
+  async confirmChange(userId: string, tripId: string, request: SaveTripRequest): Promise<Trip> {
+    const trip = await tripModel.findById(userId, tripId);
+    if (!trip) throw tripNotFound();
+    if (trip.planId === request.planId) return toTrip(trip);
+
+    const { conversation, plan, stops } = this.findOffer(userId, request);
+    if (conversation.drive?.tripId !== tripId) throw outOfDate();
+    const visited = conversation.drive.visitedLabels.length;
+    await tripModel.replaceStops(
+      userId,
+      tripId,
+      plan,
+      stops.map((stop, i) => ({ ...stop, position: visited + i + 1 })),
+    );
+    const changed = await tripModel.findByPlan(userId, request.planId);
+    if (!changed) throw new AppError('CONFLICT', 'Only a trip that is being driven can change.');
+    return toTrip(changed);
+  }
+
+  /** Only a plan from the latest answer can be confirmed, and only by the user it was made for. */
+  private findOffer(userId: string, { conversationId, planId }: SaveTripRequest) {
+    const conversation = this.conversations.find(userId, conversationId);
+    const option = conversation?.offer?.options.find((offered) => offered.planId === planId);
+    const settled = conversation?.settledTrips.get(planId);
+    if (!conversation?.offer || !option || !settled) throw outOfDate();
+
+    const { arriveBy } = conversation.offer;
+    const coordinatesExpireAt = new Date(Date.now() + COORDINATES_TTL_MS);
+    const requested = [...settled.stops, { ...settled.destination, optional: false }];
+    const stops = option.itinerary.stops.map(({ label, place, arriveAt, leaveAt }, i) => {
+      const { optional, accessibleParking } = requested[i]!;
+      return {
+        kind: i === requested.length - 1 ? ('destination' as const) : ('waypoint' as const),
+        label,
+        placeId: place.placeId,
+        placeSource: this.source,
+        visitS: Math.round((Date.parse(leaveAt) - Date.parse(arriveAt)) / 1000),
+        optional,
+        accessibleParking: accessibleParking === 'none' ? null : accessibleParking,
+        ...place.location,
+        coordinatesExpireAt,
+      };
+    });
+    const plan = { planId, arriveBy, arriveByStrength: settled.arriveBy?.strength };
+    return { conversation, plan, stops };
+  }
+
+  /** Opens what is left of a trip, so that the user can change it on the road. */
+  private async openDrive(
+    userId: string,
+    start: Coordinates,
+    timeZone: string,
+    drive: DriveContext,
+  ): Promise<Conversation> {
+    const trip = await tripModel.findById(userId, drive.tripId);
+    if (!trip) throw tripNotFound();
+
+    const { basedOn } = drive;
+    let conversation: Conversation;
+    if (basedOn) {
+      const found = this.conversations.find(userId, basedOn.conversationId);
+      const settled = found?.settledTrips.get(basedOn.planId);
+      if (!found || !settled) throw outOfDate();
+      conversation = found;
+      conversation.trip = settled;
+    } else {
+      conversation = this.conversations.create(userId, start);
+      conversation.trip = resumeTrip(trip, conversation, timeZone);
+    }
+    if (!conversation.trip) {
+      throw new AppError('NOT_FOUND', 'The places of this trip are no longer stored.');
+    }
+    const { left, visitedLabels } = withoutVisited(conversation, drive.visitedPlaceIds);
+    conversation.trip = left;
+    conversation.drive = { ...drive, visitedLabels };
+    conversation.start = start;
+    return conversation;
+  }
+
+  private async openConversation(
+    userId: string,
+    { conversationId, start, timeZone, drive }: PlanRequestBody,
+  ) {
+    if (drive) return this.openDrive(userId, start, timeZone, drive);
     if (!conversationId) return this.conversations.create(userId, start);
     const conversation = this.conversations.find(userId, conversationId);
-    if (!conversation) throw new AppError('NOT_FOUND', 'That plan has expired. Please start again.');
+    if (!conversation)
+      throw new AppError('NOT_FOUND', 'That plan has expired. Please start again.');
     conversation.start = start;
     return conversation;
   }
@@ -173,16 +247,21 @@ export class PlanService {
     conversation.trip = deadline ? withClockTime(proposal, deadline, timeZone) : proposal;
     conversation.turns.push({ driver: message, app: 'Proposed the current trip.' });
 
-    const toOption = ({ plan, route }: RoutedPlan) => ({
-      planId: randomUUID(),
-      itinerary: toItinerary(plan),
-      route,
-    });
+    const { trip } = conversation;
+    const toOption = ({ plan, route }: RoutedPlan) => {
+      const option = { planId: randomUUID(), itinerary: toItinerary(plan), route };
+      conversation.settledTrips.set(
+        option.planId,
+        settleTrip(trip, option.itinerary, conversation),
+      );
+      return option;
+    };
     const toItinerary = createItineraryMapper(proposal, conversation, departAt);
     const common = {
       conversationId: conversation.id,
       source: this.source,
       departAt: departAt.toISOString(),
+      arriveBy: deadline?.toISOString() ?? null,
       optionsCompared: result.optionsCompared,
       cannotVerify: proposal.cannotVerify,
     };
@@ -213,6 +292,9 @@ function describeChoice(conversation: Conversation, placeId: string) {
   return `I choose ${ref}.`;
 }
 
+const outOfDate = () =>
+  new AppError('NOT_FOUND', 'That plan is out of date. Please plan the trip again.');
+
 type ArriveBy = NonNullable<TripProposal['arriveBy']>;
 
 /** The model copies what was said. Working out the moment that means is done here. */
@@ -227,8 +309,7 @@ export function toDeadline({ time, minutesFromNow }: ArriveBy, now: Date, timeZo
 
 /** "In 20 minutes" must not start counting again when the user changes the trip later. */
 function withClockTime(proposal: TripProposal, deadline: Date, timeZone: string): TripProposal {
-  const { hour, minute } = toLocalTime(deadline, timeZone);
-  const time = [hour, minute].map((part) => String(part).padStart(2, '0')).join(':');
+  const time = toClockTime(deadline, timeZone);
   return { ...proposal, arriveBy: { ...proposal.arriveBy!, time, minutesFromNow: null } };
 }
 
@@ -294,14 +375,12 @@ function createItineraryMapper(
     })),
     drivingS: plan.drivingS,
     distanceM: plan.distanceM,
-    checks: plan.checks.map(
-      ({ constraint, strength, status, stopId, overByS }): PlanCheck => ({
-        constraint,
-        strength,
-        status,
-        ...(stopId && { stopLabel: labelOf(stopId) }),
-        ...(overByS && { overByS }),
-      }),
-    ),
+    checks: plan.checks.map(({ constraint, strength, status, stopId, overByS }): PlanCheck => ({
+      constraint,
+      strength,
+      status,
+      ...(stopId && { stopLabel: labelOf(stopId) }),
+      ...(overByS && { overByS }),
+    })),
   });
 }

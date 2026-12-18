@@ -91,7 +91,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 20 of the 164 automated tests (164 pass). They use scripted replies instead of a real model,
+These are 23 of the 179 automated tests (179 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -102,17 +102,20 @@ so they are free and run on every code change.
 | S4 | Route changes | One stray GPS reading, then a weak signal | No new route is requested | As expected | Pass |
 | S5 | Route changes | No new route can be found after a wrong turn | The old route stays, and the app waits before it tries again | As expected | Pass |
 | S6 | Route changes | Live traffic breaks a deadline that looked fine | The app notices before it shows the plan | As expected | Pass |
-| S7 | Model timeout | The model never answers | The app stops waiting and reports that the AI is unavailable | As expected | Pass |
-| S8 | Model timeout | The AI fails while the user is planning | The text is kept, and the user can choose places by hand | As expected | Pass |
-| S9 | Malformed output | The model gives coordinates where a place ref belongs | Refused with a reason, and the model may try again | As expected | Pass |
-| S10 | Malformed output | The reply is cut off halfway through a tool call | Nothing in it is run | As expected | Pass |
-| S11 | Malformed output | The maps provider sends data in the wrong format | Refused instead of passed on | As expected | Pass |
-| S12 | Hallucination attempt | The model proposes a place that no lookup returned | Refused, because only refs that the app handed out are accepted | As expected | Pass |
-| S13 | Adversarial | The model obeys a planted instruction and calls a tool that does not exist | Nothing runs, and the trip is planned as asked | As expected | Pass |
-| S14 | Adversarial | The user taps a place whose name contains an instruction | The model receives our own ref, never the name as if the user had said it | As expected | Pass |
-| S15 | Adversarial | The model asks for twenty lookups at once | Only eight run, which limits the cost | As expected | Pass |
-| S16 | Adversarial | A user tries to open another user's trip | The app answers that it does not exist | As expected | Pass |
-| S17 | Adversarial | The API tries to change a database table | The database refuses | As expected | Pass |
-| S18 | Repeated request | Confirm is pressed several times at once | One trip is saved | As expected | Pass |
-| S19 | Privacy | A trip is planned and saved | The start location and the message are not stored | As expected | Pass |
-| S20 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
+| S7 | Change while driving | The driver adds a pharmacy after one stop was already visited | Only the stops ahead change, and only after the driver accepts | As expected | Pass |
+| S8 | Change while driving | The trip had a deadline and needed accessible parking | The model is told every need again, and what was already visited | As expected | Pass |
+| S9 | Change while driving | An accepted change cannot be saved | The app says so, and the drive goes on with the old trip | As expected | Pass |
+| S10 | Model timeout | The model never answers | The app stops waiting and reports that the AI is unavailable | As expected | Pass |
+| S11 | Model timeout | The AI fails while the user is planning | The text is kept, and the user can choose places by hand | As expected | Pass |
+| S12 | Malformed output | The model gives coordinates where a place ref belongs | Refused with a reason, and the model may try again | As expected | Pass |
+| S13 | Malformed output | The reply is cut off halfway through a tool call | Nothing in it is run | As expected | Pass |
+| S14 | Malformed output | The maps provider sends data in the wrong format | Refused instead of passed on | As expected | Pass |
+| S15 | Hallucination attempt | The model proposes a place that no lookup returned | Refused, because only refs that the app handed out are accepted | As expected | Pass |
+| S16 | Adversarial | The model obeys a planted instruction and calls a tool that does not exist | Nothing runs, and the trip is planned as asked | As expected | Pass |
+| S17 | Adversarial | The user taps a place whose name contains an instruction | The model receives our own ref, never the name as if the user had said it | As expected | Pass |
+| S18 | Adversarial | The model asks for twenty lookups at once | Only eight run, which limits the cost | As expected | Pass |
+| S19 | Adversarial | A user tries to open another user's trip | The app answers that it does not exist | As expected | Pass |
+| S20 | Adversarial | The API tries to change a database table | The database refuses | As expected | Pass |
+| S21 | Repeated request | Confirm is pressed several times at once | One trip is saved | As expected | Pass |
+| S22 | Privacy | A trip is planned and saved | The start location and the message are not stored | As expected | Pass |
+| S23 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |

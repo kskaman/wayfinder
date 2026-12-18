@@ -25,9 +25,7 @@ async function setUp(steps: ConstructorParameters<typeof ScriptedAi>[0] | null) 
     const agent = request.agent(app);
     await agent.post('/api/v1/sessions').expect(201);
     const send = (message: string, extra: object = {}) =>
-      agent
-        .post('/api/v1/plans')
-        .send({ message, start, timeZone: 'America/St_Johns', ...extra });
+      agent.post('/api/v1/plans').send({ message, start, timeZone: 'America/St_Johns', ...extra });
     /** Also checks that the response has the shape promised to the frontend. */
     const plan = async (message: string, conversationId?: string): Promise<PlanResponse> =>
       planResponseSchema.parse((await send(message, { conversationId }).expect(200)).body);
@@ -260,7 +258,10 @@ describe('driving a saved trip', () => {
 
   it('forgets coordinates once they expire', async () => {
     const { agent, url } = await saveTrip();
-    await db.update(tripStops).set({ coordinatesExpireAt: new Date(0) }).where(isNotNull(tripStops.lat));
+    await db
+      .update(tripStops)
+      .set({ coordinatesExpireAt: new Date(0) })
+      .where(isNotNull(tripStops.lat));
     const { body } = await agent.get(url).expect(200);
     expect(body.stops.every((s: { location: unknown }) => s.location === null)).toBe(true);
 
@@ -278,11 +279,175 @@ describe('driving a saved trip', () => {
     await update('draft').expect(400);
   });
 
-  it("is closed to other users", async () => {
+  it('is closed to other users', async () => {
     const { signIn, url } = await saveTrip();
     const other = await signIn();
     await other.agent.get(url).expect(404);
     await other.agent.patch(url).send({ status: 'active' }).expect(404);
+  });
+});
+
+describe('changing a trip while driving it', () => {
+  /** Coffee, gas and the mall, saved and started. The deadline and accessible parking are needs. */
+  async function drive(...replies: ConstructorParameters<typeof ScriptedAi>[0]) {
+    const context = await setUp([
+      [geocode('the mall'), search('gas'), search('coffee')],
+      [
+        propose('p1', {
+          destination: { ref: 'p1', label: 'mall', accessibleParking: 'must' },
+          stops: [stop('coffee', ['p4']), stop('gas', ['p3'], { optional: true })],
+          order: [{ before: 'coffee', after: 'gas', strength: 'must' }],
+          ...inMinutes(120),
+        }),
+      ],
+      ...replies,
+    ]);
+    const { agent, plan } = context;
+    const first = await plan('Coffee, gas, then the mall');
+    if (first.outcome !== 'planned') throw new Error(`Got ${first.outcome}`);
+    const coffeeId = first.options[0].itinerary.stops[0]!.place.placeId;
+    const { body: trip } = await agent
+      .post('/api/v1/trips')
+      .send({ conversationId: first.conversationId, planId: first.options[0].planId });
+    await agent.patch(`/api/v1/trips/${trip.id}`).send({ status: 'active' }).expect(200);
+
+    const driveContext = { tripId: trip.id as string, visitedPlaceIds: [coffeeId] };
+    const change = async (message: string, extra: object = { drive: driveContext }) => {
+      const changed = planResponseSchema.parse(
+        (await context.send(message, extra).expect(200)).body,
+      );
+      if (changed.outcome !== 'planned') throw new Error(`Got ${changed.outcome}`);
+      const accepted = {
+        conversationId: changed.conversationId,
+        planId: changed.options[0].planId,
+      };
+      return { changed, accepted };
+    };
+    const accept = (body: object, tripId = trip.id) =>
+      agent.put(`/api/v1/trips/${tripId}/plan`).send(body);
+    const labels = async () =>
+      (await agent.get(`/api/v1/trips/${trip.id}`)).body.stops.map(
+        (s: { label: string }) => s.label,
+      );
+    return { ...context, trip, first, driveContext, change, accept, labels };
+  }
+
+  /** What the model was told before its third reply, which is the first one on the road. */
+  const contextOf = (ai: ScriptedAi | null) => {
+    const message = ai!.requests[2]!.messages[0]!;
+    if (message.role !== 'user') throw new Error('Expected a user message');
+    return JSON.parse(message.text.match(/<context>\n(.*)\n<\/context>/)![1]!);
+  };
+
+  const addPharmacy = [
+    [search('pharmacy')],
+    [
+      propose('p2', {
+        destination: { ref: 'p3', label: 'mall', accessibleParking: 'must' },
+        stops: [stop('stop_2', ['p2'], { label: 'gas' }), stop('pharmacy', ['p4'])],
+        order: [{ before: 'stop_2', after: 'pharmacy', strength: 'must' }],
+      }),
+    ],
+  ] as ConstructorParameters<typeof ScriptedAi>[0];
+
+  it('tells the model what is left, with every need the user had', async () => {
+    const { ai, change, trip } = await drive(...addPharmacy);
+    await change('Add a pharmacy after the gas station');
+
+    const { currentTrip, alreadyVisited, knownPlaces } = contextOf(ai);
+    expect(alreadyVisited).toEqual(['coffee']);
+    expect(currentTrip).toMatchObject({
+      destination: { label: 'mall', accessibleParking: 'must' },
+      stops: [{ label: 'gas', optional: true, visitMinutes: 15 }],
+      order: [],
+      arriveBy: { time: expect.stringMatching(/^\d\d:\d\d$/), strength: 'must' },
+    });
+    expect(JSON.stringify(knownPlaces)).not.toMatch(/"lat"|47\.\d\d/);
+    expect(trip.arriveBy).not.toBeNull();
+  });
+
+  it('changes only what is ahead, and only after the user accepts it', async () => {
+    const { change, accept, labels } = await drive(...addPharmacy);
+    const { accepted } = await change('Add a pharmacy after the gas station');
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+
+    const [{ body }] = await Promise.all([
+      accept(accepted).expect(200),
+      accept(accepted).expect(200),
+    ]);
+    expect(body.status).toBe('active');
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+
+    await accept(accepted).expect(200);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+    const positions = await db.select({ position: tripStops.position }).from(tripStops);
+    expect(positions).toHaveLength(5);
+  });
+
+  it('answers a repeated accept the same way after the plan has moved on', async () => {
+    const { change, accept, labels } = await drive(...addPharmacy, [propose('p3')]);
+    const { accepted } = await change('Add a pharmacy after the gas station');
+    await accept(accepted).expect(200);
+    // A new answer replaces the plan. The phone may still repeat an accept it got no reply to.
+    await change('Never mind the rest', { conversationId: accepted.conversationId });
+    const { body } = await accept(accepted).expect(200);
+    expect(body.status).toBe('active');
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+  });
+
+  it('never puts an ordinary plan into a trip that is being driven', async () => {
+    const { plan, accept, labels } = await drive(
+      [geocode('the mall')],
+      [propose('p1', { stops: [] })],
+    );
+    const ordinary = await plan('Take me to the mall');
+    if (ordinary.outcome !== 'planned') throw new Error(`Got ${ordinary.outcome}`);
+    const { conversationId, options } = ordinary;
+    await accept({ conversationId, planId: options[0].planId }).expect(404);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+  });
+
+  it('never applies a change to another trip, or for another user', async () => {
+    const { agent, signIn, first, change, accept, labels, trip } = await drive(...addPharmacy);
+    const { accepted } = await change('Add a pharmacy');
+    // The plan the trip came from was made before the drive.
+    await accept({ ...accepted, planId: crypto.randomUUID() }).expect(404);
+    await accept({ ...accepted, conversationId: first.conversationId }).expect(404);
+    await accept(accepted, crypto.randomUUID()).expect(404);
+
+    const other = await signIn();
+    await other.agent.put(`/api/v1/trips/${trip.id}/plan`).send(accepted).expect(404);
+    await other
+      .send('Add a pharmacy', { drive: { tripId: trip.id, visitedPlaceIds: [] } })
+      .expect(404);
+
+    await agent.patch(`/api/v1/trips/${trip.id}`).send({ status: 'completed' }).expect(200);
+    await accept(accepted).expect(409);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+  });
+
+  it('builds on the accepted plan in a simulated drive, and leaves the saved trip alone', async () => {
+    const { ai, change, driveContext, labels } = await drive(
+      ...addPharmacy,
+      [propose('p3')],
+      [propose('p3')],
+    );
+    const { accepted } = await change('Add a pharmacy after the gas station');
+    const basedOn = { drive: { ...driveContext, basedOn: accepted } };
+    // This plan is shown but not accepted, so the next change must not start from it.
+    await change('Remove everything', basedOn);
+    await change('Something else', basedOn);
+
+    const last = JSON.stringify(ai!.requests.at(-1)!.messages[0]).replaceAll('\\', '');
+    expect(last).toContain('"label":"pharmacy"');
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+  });
+
+  it('says so when the places of the trip have expired', async () => {
+    const { send, driveContext } = await drive();
+    await db.update(tripStops).set({ lat: null, lng: null, coordinatesExpireAt: null });
+    const { body } = await send('Add a pharmacy', { drive: driveContext }).expect(404);
+    expect(body.error.message).toContain('no longer stored');
   });
 });
 

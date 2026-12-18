@@ -34,3 +34,9 @@ export function fromLocalTime(local: LocalTime, timeZone: string): Date {
   }
   return new Date(guess);
 }
+
+/** Such as "16:30". */
+export function toClockTime(date: Date, timeZone: string) {
+  const { hour, minute } = toLocalTime(date, timeZone);
+  return [hour, minute].map((part) => String(part).padStart(2, '0')).join(':');
+}

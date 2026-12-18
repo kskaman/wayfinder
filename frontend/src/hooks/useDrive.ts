@@ -8,8 +8,8 @@ import { getRoute } from '../services/directions.service';
 const CHECK_MS = 5_000;
 
 /** Follows the device, or a simulated car if `simulatedStart` is given, while on screen. */
-export function useDrive(stops: DriveStop[], simulatedStart?: Coordinates) {
-  const [session] = useState(() => new DriveSession(stops, getRoute));
+export function useDrive(stops: DriveStop[], nextNumber: number, simulatedStart?: Coordinates) {
+  const [session] = useState(() => new DriveSession(stops, getRoute, nextNumber));
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const simulation = useRef<SimulatedDrive>(undefined);
   const [attempt, setAttempt] = useState(0);
@@ -27,9 +27,9 @@ export function useDrive(stops: DriveStop[], simulatedStart?: Coordinates) {
 
   return {
     state,
-    reachStop: useCallback(() => session.reachStop(), [session]),
-    leaveStop: useCallback(() => session.leaveStop(), [session]),
+    session,
     takeWrongTurn: useCallback(() => simulation.current?.takeWrongTurn(), []),
+    setPaused: useCallback((isPaused: boolean) => simulation.current?.setPaused(isPaused), []),
     retryLocation: useCallback(() => setAttempt((count) => count + 1), []),
   };
 }

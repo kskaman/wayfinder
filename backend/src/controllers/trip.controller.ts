@@ -17,6 +17,15 @@ export const createSaveTrip =
     res.status(201).json(await plans.confirm(res.locals.userId, body));
   };
 
+/** Also needs the user's own click. Repeating it changes nothing more. */
+export const createChangeTrip =
+  (plans: PlanService): RequestHandler =>
+  async (req, res) => {
+    const { tripId } = validate(tripParamsSchema, req, 'params');
+    const body = validate(saveTripRequestSchema, req, 'body');
+    res.json(await plans.confirmChange(res.locals.userId, tripId, body));
+  };
+
 export const listTrips: RequestHandler = async (_req, res) => {
   res.json({ trips: await tripService.list(res.locals.userId) } satisfies TripListResponse);
 };

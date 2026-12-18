@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { coordinatesSchema, dataSourceSchema } from './common.js';
 import { MAX_STOPS, requirementStatusSchema, routeSchema } from './directions.js';
 import { placeSchema } from './places.js';
+import { saveTripRequestSchema } from './trips.js';
 
 const isTimeZone = (value: string) => {
   try {
@@ -15,6 +16,15 @@ const isTimeZone = (value: string) => {
 /** The user's own, so "4:30 pm" means their 4:30. For example America/St_Johns. */
 const timeZoneSchema = z.string().max(60).refine(isTimeZone, 'Unknown time zone');
 
+/** Starts a change to a trip that is being driven. Only the stops still to come can change. */
+const driveSchema = z.strictObject({
+  tripId: z.uuid(),
+  visitedPlaceIds: z.array(z.string().min(1).max(300)).max(50),
+  /** A simulated drive never changes the saved trip, so it names the plan it now follows. */
+  basedOn: saveTripRequestSchema.optional(),
+});
+export type DriveContext = z.infer<typeof driveSchema>;
+
 export const planRequestSchema = z
   .strictObject({
     start: coordinatesSchema,
@@ -27,9 +37,13 @@ export const planRequestSchema = z
      * name is outside text, and must never be read as something the user said.
      */
     chosenPlaceId: z.string().min(1).max(300).optional(),
+    drive: driveSchema.optional(),
   })
   .refine((body) => (body.message === undefined) !== (body.chosenPlaceId === undefined), {
     message: 'Send either message or chosenPlaceId',
+  })
+  .refine((body) => !(body.drive && (body.conversationId || body.chosenPlaceId)), {
+    message: 'Send drive with the first message only',
   });
 export type PlanRequestBody = z.infer<typeof planRequestSchema>;
 
@@ -95,6 +109,7 @@ const planBase = z.object({
 
 const solvedBase = planBase.extend({
   departAt: z.iso.datetime(),
+  arriveBy: z.iso.datetime().nullable(),
   optionsCompared: z.number().int(),
   /** Wishes that no data can confirm, in the user's words, such as "quiet". */
   cannotVerify: z.array(z.string()),

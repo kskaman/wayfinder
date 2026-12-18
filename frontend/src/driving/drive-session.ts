@@ -16,6 +16,10 @@ import {
 export type LocationProblem = 'denied' | 'unavailable';
 
 export type DriveState = {
+  /** The whole trip, with the stops already visited. */
+  stops: DriveStop[];
+  /** The number of the stop the driver is at or on the way to. */
+  nextNumber: number;
   fix?: Fix;
   route?: DriveRoute;
   progress: Progress;
@@ -41,15 +45,24 @@ const WORTH_TELLING_S = 3 * 60;
 
 /** Follows one drive: takes positions in, and asks for a new route only when one is needed. */
 export class DriveSession {
-  private state: DriveState = { progress: START, isWeakSignal: false, isFindingRoute: false };
+  private state: DriveState;
   private readonly listeners = new Set<() => void>();
   private lastRequestAt = -Infinity;
 
   constructor(
-    private readonly stops: DriveStop[],
+    stops: DriveStop[],
     private readonly getRoute: GetRoute,
+    nextNumber = 1,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.state = {
+      stops,
+      nextNumber,
+      progress: START,
+      isWeakSignal: false,
+      isFindingRoute: false,
+    };
+  }
 
   getState = () => this.state;
 
@@ -92,6 +105,31 @@ export class DriveSession {
     this.findRouteIfNeeded();
   }
 
+  /** The stops still to come. Where the driver is now is not one of them. */
+  stopsLeft(): DriveStop[] {
+    const { stops, nextNumber, progress } = this.state;
+    return stops.filter(({ number }) =>
+      progress.phase === 'driving' ? number >= nextNumber : number > nextNumber,
+    );
+  }
+
+  /** Replaces what is still to come, after the user accepted a change. */
+  changeStops(next: Omit<DriveStop, 'number'>[]) {
+    const left = this.stopsLeft();
+    const visited = this.state.stops.filter((stop) => !left.includes(stop));
+    const stops = [...visited, ...next].map((stop, i) => ({ ...stop, number: i + 1 }));
+    this.lastRequestAt = -Infinity;
+    this.update({
+      stops,
+      nextNumber: visited.length + 1,
+      route: undefined,
+      progress: START,
+      change: undefined,
+      routeError: undefined,
+    });
+    this.findRouteIfNeeded();
+  }
+
   /** Also called on a timer, because a parked phone may not report new positions. */
   findRouteIfNeeded() {
     const { fix, route, progress, isFindingRoute } = this.state;
@@ -105,20 +143,24 @@ export class DriveSession {
   }
 
   private async findRoute(origin: Coordinates, reason: 'left_route' | 'new_times') {
-    const { progress: before } = this.state;
-    const stops = this.state.route?.stops.slice(before.legIndex) ?? this.stops;
+    const before = this.state;
+    const stops = this.stopsLeft();
     this.lastRequestAt = this.now();
     this.update({ isFindingRoute: true });
     try {
       const route = measureRoute(origin, stops, await this.getRoute(origin, stops));
-      const { progress } = this.state;
-      // If a stop was reached in the meantime, this route still leads to it.
-      const isOutdated = progress.legIndex !== before.legIndex || progress.phase !== 'driving';
+      const { progress, nextNumber } = this.state;
+      // A stop was reached, or the trip was changed, while this route was being made.
+      const isOutdated =
+        nextNumber !== before.nextNumber ||
+        this.state.stops !== before.stops ||
+        progress.phase !== 'driving';
       this.update({
         isFindingRoute: false,
         routeError: undefined,
         ...(!isOutdated && this.useRoute(route, reason)),
       });
+      if (isOutdated) this.findRouteIfNeeded();
     } catch (error) {
       this.update({
         isFindingRoute: false,
@@ -140,6 +182,8 @@ export class DriveSession {
 
   private update(changes: Partial<DriveState>) {
     this.state = { ...this.state, ...changes };
+    const { route, progress } = this.state;
+    if (route) this.state.nextNumber = route.stops[progress.legIndex]!.number;
     // What was said about the last stretch no longer matters once a stop is reached.
     if (changes.progress && changes.progress.phase !== 'driving') {
       this.state = { ...this.state, change: undefined, routeError: undefined };

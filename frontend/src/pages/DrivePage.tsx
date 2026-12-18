@@ -31,7 +31,7 @@ export function DrivePage() {
   );
 }
 
-type Drive = { stops: DriveStop[]; simulatedStart?: Start };
+type Drive = { stops: DriveStop[]; nextNumber: number; simulatedStart?: Start };
 
 function DriveTrip({ trip }: { trip: TripDetail }) {
   const { state } = useLocation() as { state?: { start?: Start } };
@@ -55,11 +55,8 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
       trip={trip}
       stops={stops}
       plannedStart={state?.start}
-      onDrive={() =>
-        // Stops passed before a reload are left out.
-        setDrive({ stops: stops.filter(({ number }) => number >= loadNextStop(trip.id)) })
-      }
-      onSimulate={(simulatedStart) => setDrive({ stops, simulatedStart })}
+      onDrive={() => setDrive({ stops, nextNumber: loadNextStop(trip.id) })}
+      onSimulate={(simulatedStart) => setDrive({ stops, nextNumber: 1, simulatedStart })}
     />
   );
 }
@@ -67,10 +64,10 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
 /** Returns nothing if any place is missing, because part of a trip would be misleading. */
 function listStops(trip: TripDetail): DriveStop[] | undefined {
   const stops: DriveStop[] = [];
-  for (const { kind, position, label, location, visitS } of trip.stops) {
+  for (const { kind, position, label, placeId, location, visitS } of trip.stops) {
     if (kind === 'origin') continue;
-    if (!location) return undefined;
-    stops.push({ number: position, label, location, visitS });
+    if (!location || !placeId) return undefined;
+    stops.push({ number: position, label, placeId, location, visitS });
   }
   return stops.length ? stops : undefined;
 }

@@ -18,8 +18,8 @@ and never from the model.
 | Choosing places by hand when the AI is slow or unavailable | Built |
 | Confirming, saving, viewing and deleting trips | Built |
 | Live location, rerouting after a wrong turn, and a labelled simulated drive | Built |
+| Changing a trip while driving, such as "add a pharmacy, but keep my arrival deadline" | Built |
 | AI evaluation with 31 cases on three models, including prompt injection | Built |
-| Changing a trip while driving | Planned |
 
 Automated tests use simulated data only, and never call a paid service.
 
@@ -108,6 +108,10 @@ five minutes for new travel times. The position is never stored.
 
 To try it at a desk, save a trip, press **Start trip**, then **Start simulated drive**. The simulated
 car can take a wrong turn. It never changes the saved trip.
+
+Press **Change trip** to change what is left of the trip in a sentence. Stops already visited stay as
+they are, and nothing changes until you accept the new plan. In a simulated drive, the change stays
+out of the saved trip.
 
 Wayfinder follows the trip only while the page is open, and shows the route without spoken or
 turn-by-turn directions. Browsers allow location only on `localhost` or over HTTPS.

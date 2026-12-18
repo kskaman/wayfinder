@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  changeTrip,
   deleteAllTrips,
   deleteTrip,
   getTrip,
@@ -24,6 +25,7 @@ function useTripMutation<Input, Output>(mutationFn: (input: Input) => Promise<Ou
 }
 
 export const useSaveTrip = () => useTripMutation(saveTrip);
+export const useChangeTrip = () => useTripMutation(changeTrip);
 export const useUpdateTrip = () => useTripMutation(updateTrip);
 export const useDeleteTrip = () => useTripMutation(deleteTrip);
 export const useDeleteAllTrips = () => useTripMutation<void, void>(deleteAllTrips);

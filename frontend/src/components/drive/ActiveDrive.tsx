@@ -1,15 +1,17 @@
-import type { TripDetail } from '@wayfinder/shared';
-import { useCallback, useEffect } from 'react';
+import type { SaveTripRequest, TripDetail } from '@wayfinder/shared';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import type { DriveSession } from '../../driving/drive-session';
 import { SIMULATED_SPEED } from '../../driving/position-sources';
 import type { DriveStop } from '../../driving/route-progress';
 import { clearNextStop, saveNextStop } from '../../driving/saved-progress';
 import { useDrive } from '../../hooks/useDrive';
-import { useUpdateTrip } from '../../hooks/useTrips';
+import { useChangeTrip, useUpdateTrip } from '../../hooks/useTrips';
 import type { Start } from '../location/StartPoint';
 import { Button, ButtonLink } from '../ui/Button';
 import { ConfirmButton } from '../ui/ConfirmButton';
 import { Notice } from '../ui/Notice';
+import { ChangeTrip, type AcceptedChange } from './ChangeTrip';
 import { DriveLayout } from './DriveLayout';
 import { DriveNotices } from './DriveNotices';
 import { DrivePanel } from './DrivePanel';
@@ -18,22 +20,56 @@ import { StopList } from './StopList';
 type ActiveDriveProps = {
   trip: TripDetail;
   stops: DriveStop[];
+  nextNumber: number;
   /** Given for a simulated drive, which never changes the saved trip. */
   simulatedStart?: Start;
   onStop: () => void;
 };
 
-export function ActiveDrive({ trip, stops, simulatedStart, onStop }: ActiveDriveProps) {
+export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDriveProps) {
   const navigate = useNavigate();
-  const drive = useDrive(stops, simulatedStart?.location);
+  const drive = useDrive(first.stops, first.nextNumber, simulatedStart?.location);
+  const { session, setPaused } = drive;
   const { mutate: updateTrip, ...update } = useUpdateTrip();
-  const { fix, route, progress } = drive.state;
+  const changeTrip = useChangeTrip();
+  const { stops, nextNumber, fix, route, progress } = drive.state;
   const { phase } = progress;
   const isSimulated = simulatedStart !== undefined;
   const hasArrived = phase === 'arrived';
 
-  const remaining = route?.stops ?? stops;
-  const nextNumber = remaining[progress.legIndex]!.number;
+  /** The trip on screen. A simulated drive can differ from the saved trip after a change. */
+  const [arriveBy, setArriveBy] = useState(trip.arriveBy);
+  const [basedOn, setBasedOn] = useState<SaveTripRequest>();
+  /** The next stop when the change was started. Reaching it makes the change out of date. */
+  const [changingAt, setChangingAt] = useState<number>();
+  const isChanging = changingAt === nextNumber && phase !== 'arrived';
+
+  useEffect(() => setPaused(isChanging), [setPaused, isChanging]);
+
+  const openChange = () => {
+    changeTrip.reset();
+    setChangingAt(nextNumber);
+  };
+  const accept = ({ request, option, arriveBy }: AcceptedChange) => {
+    const apply = () => {
+      session.changeStops(
+        option.itinerary.stops.map(({ label, place, arriveAt, leaveAt }) => ({
+          label,
+          placeId: place.placeId,
+          location: place.location,
+          visitS: (Date.parse(leaveAt) - Date.parse(arriveAt)) / 1000,
+        })),
+      );
+      setArriveBy(arriveBy);
+      setChangingAt(undefined);
+    };
+    if (isSimulated) {
+      setBasedOn(request);
+      apply();
+    } else {
+      changeTrip.mutate({ tripId: trip.id, ...request }, { onSuccess: apply });
+    }
+  };
 
   useEffect(() => {
     if (!isSimulated) saveNextStop(trip.id, nextNumber);
@@ -63,21 +99,31 @@ export function ActiveDrive({ trip, stops, simulatedStart, onStop }: ActiveDrive
     );
 
   return (
-    <DriveLayout stops={remaining} path={route?.path} vehicle={fix?.location}>
+    <DriveLayout stops={route?.stops ?? stops} path={route?.path} vehicle={fix?.location}>
       {isSimulated && (
         <Notice>
           <strong>Simulated drive</strong>, {SIMULATED_SPEED} times normal speed. This is not your
-          real position or the real time.
+          real position or the real time.{isChanging && ' Paused while you change the trip.'}
         </Notice>
       )}
       <h1 className="sr-only">Driving</h1>
-      <DrivePanel state={drive.state} arriveBy={trip.arriveBy} />
+      <DrivePanel state={drive.state} arriveBy={arriveBy} />
       <DriveNotices state={drive.state} onRetryLocation={drive.retryLocation} />
 
       {phase === 'at_stop' && (
-        <Button className="w-full" onClick={drive.leaveStop}>
+        <Button className="w-full" onClick={() => session.leaveStop()}>
           Continue to the next stop
         </Button>
+      )}
+      {isChanging && fix && (
+        <ChangeTrip
+          position={fix.location}
+          drive={{ tripId: trip.id, visitedPlaceIds: listVisited(session), basedOn }}
+          isSaving={changeTrip.isPending}
+          saveError={changeTrip.error?.message}
+          onAccept={accept}
+          onClose={() => setChangingAt(undefined)}
+        />
       )}
       <StopList stops={stops} nextNumber={hasArrived ? Infinity : nextNumber} />
 
@@ -93,12 +139,17 @@ export function ActiveDrive({ trip, stops, simulatedStart, onStop }: ActiveDrive
       )}
 
       <div className="flex flex-wrap gap-2 border-t border-line pt-6">
+        {route && !hasArrived && !isChanging && session.stopsLeft().length > 0 && (
+          <Button variant="secondary" onClick={openChange}>
+            Change trip
+          </Button>
+        )}
         {phase === 'driving' && route && !isSimulated && (
-          <Button variant="secondary" onClick={drive.reachStop}>
+          <Button variant="secondary" onClick={() => session.reachStop()}>
             I am at this stop
           </Button>
         )}
-        {phase === 'driving' && route && isSimulated && (
+        {phase === 'driving' && route && isSimulated && !isChanging && (
           <Button variant="secondary" onClick={drive.takeWrongTurn}>
             Take a wrong turn
           </Button>
@@ -122,4 +173,10 @@ export function ActiveDrive({ trip, stops, simulatedStart, onStop }: ActiveDrive
       </div>
     </DriveLayout>
   );
+}
+
+function listVisited(session: DriveSession) {
+  const left = session.stopsLeft();
+  const { stops } = session.getState();
+  return stops.filter((stop) => !left.includes(stop)).map((stop) => stop.placeId);
 }

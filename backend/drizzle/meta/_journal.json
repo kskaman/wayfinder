@@ -29,6 +29,13 @@
       "when": 1797629135116,
       "tag": "0003_add_visit_length",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797631801708,
+      "tag": "0004_add_stop_needs",
+      "breakpoints": true
     }
   ]
 }

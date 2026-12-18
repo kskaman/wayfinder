@@ -1,0 +1,111 @@
+import type { Coordinates, DriveContext, PlanOption, SaveTripRequest } from '@wayfinder/shared';
+import { useState } from 'react';
+import { usePlanner, type PlannerInput } from '../../hooks/usePlanner';
+import { ApiRequestError } from '../../services/api-client';
+import { SourceLabel } from '../places/SourceLabel';
+import { CompromisePicker } from '../plan/CompromisePicker';
+import { ItineraryCard } from '../plan/ItineraryCard';
+import { QuestionCard } from '../plan/QuestionCard';
+import { RequestForm } from '../plan/RequestForm';
+import { Button } from '../ui/Button';
+import { Notice } from '../ui/Notice';
+
+export type AcceptedChange = {
+  request: SaveTripRequest;
+  option: PlanOption;
+  arriveBy: string | null;
+};
+
+type ChangeTripProps = {
+  position: Coordinates;
+  drive: DriveContext;
+  isSaving: boolean;
+  saveError?: string;
+  onAccept: (change: AcceptedChange) => void;
+  onClose: () => void;
+};
+
+/** Plans a change to what is left of the trip. Nothing changes until it is accepted. */
+export function ChangeTrip(props: ChangeTripProps) {
+  const { position, drive, isSaving, saveError, onAccept, onClose } = props;
+  const [text, setText] = useState('');
+  const [selected, setSelected] = useState(0);
+  const { response, request } = usePlanner(drive);
+
+  const trip = response && response.outcome !== 'question' ? response : undefined;
+  const option = trip?.options[selected];
+  const { error } = request;
+  const aiIsDown = error instanceof ApiRequestError && error.code === 'AI_UNAVAILABLE';
+
+  const send = (input: PlannerInput) =>
+    request.mutate(
+      { ...input, start: position },
+      {
+        onSuccess: () => {
+          setText('');
+          setSelected(0);
+        },
+      },
+    );
+
+  return (
+    <section aria-label="Change this trip" className="space-y-4 rounded-lg border border-line p-4">
+      {response?.outcome === 'question' && (
+        <QuestionCard
+          response={response}
+          disabled={request.isPending}
+          onChoose={(chosenPlaceId) => send({ chosenPlaceId })}
+        />
+      )}
+
+      {trip && option && (
+        <>
+          {trip.outcome === 'conflict' && (
+            <CompromisePicker options={trip.options} selected={selected} onSelect={setSelected} />
+          )}
+          <ItineraryCard
+            option={option}
+            departAt={trip.departAt}
+            cannotVerify={trip.cannotVerify}
+            showBroken={trip.outcome === 'planned'}
+          />
+          <SourceLabel source={trip.source} />
+          <Button
+            className="w-full"
+            disabled={request.isPending || isSaving}
+            onClick={() =>
+              onAccept({
+                request: { conversationId: trip.conversationId, planId: option.planId },
+                option,
+                arriveBy: trip.arriveBy,
+              })
+            }
+          >
+            {isSaving ? 'Changing…' : 'Use this trip'}
+          </Button>
+          {saveError && <Notice tone="danger">{saveError}</Notice>}
+        </>
+      )}
+
+      <RequestForm
+        label={response?.outcome === 'question' ? 'Your answer' : 'What should change?'}
+        placeholder={response ? '' : 'Add a pharmacy, but keep my arrival deadline'}
+        submitLabel={response?.outcome === 'question' ? 'Send answer' : 'Plan the change'}
+        text={text}
+        onTextChange={setText}
+        isPending={request.isPending}
+        onSubmit={() => send({ message: text.trim() })}
+      />
+      {!response && <p className="text-sm text-muted">Please stop somewhere safe before typing.</p>}
+      {error && (
+        <Notice tone="danger">
+          {aiIsDown ? 'The assistant is unavailable right now.' : error.message} Your trip has not
+          changed.
+        </Notice>
+      )}
+      <Button variant="link" onClick={onClose}>
+        Keep the trip as it is
+      </Button>
+    </section>
+  );
+}
