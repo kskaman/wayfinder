@@ -8,20 +8,34 @@ The AI model only interprets the request and proposes steps. The server checks a
 and does all the calculations, so places, routes and travel times always come from a maps provider
 and never from the model.
 
-## Status
+## Features
 
-| Area | State |
+| Feature | Capability in the brief | Acceptance scenario |
+| --- | --- | --- |
+| Plans a trip from a sentence, and asks when something is unclear | A. Trip-planning agent | **Ambiguous request**: "Take me to the mall and stop for gas" asks which mall |
+| Finds the best places and order, tells needs from wishes, and explains the choice | B. Constraints and optimization | **Constraint conflict**: an impossible deadline gets an explanation and up to three compromises |
+| Changes a trip on the road, after the driver accepts | A and B | **Mid-trip change**: "Add a pharmacy after the gas station, but keep my arrival deadline" |
+| Treats place names and addresses as data, never as instructions | J. Prompt-injection resistance | **Untrusted place content**: planted instructions change nothing that is saved |
+| Keeps the request and offers choosing places by hand | Baseline | **Provider or model outage**: the AI gets 10 seconds at most |
+| Tests the AI with 31 cases on three models, and records speed, cost and errors | I. Evaluation and observability | [Results](docs/test-cases.md) |
+| Map, current location or a typed start, live progress, rerouting after a wrong turn, history with delete | Baseline | |
+
+Capability B is partial: budget, fuel type, and choosing between fastest or scenic are not supported.
+Capabilities C to H are [designs only](docs/remaining-capabilities.md).
+
+**Simulated:** the app starts with made-up places until you add keys, and the drive can be simulated.
+Both are labelled on screen. Automated tests never call a paid service.
+
+## Documents
+
+| Document | Contents |
 | --- | --- |
-| Anonymous sessions, location permission with typed fallback, place search, map display | Built |
-| Planning from a sentence, with follow-up questions and changes | Built |
-| Multi-stop routes, must/prefer limits, and alternatives when not everything fits | Built |
-| Choosing places by hand when the AI is slow or unavailable | Built |
-| Confirming, saving, viewing and deleting trips | Built |
-| Live location, rerouting after a wrong turn, and a labelled simulated drive | Built |
-| Changing a trip while driving, such as "add a pharmacy, but keep my arrival deadline" | Built |
-| AI evaluation with 31 cases on three models, including prompt injection | Built |
-
-Automated tests use simulated data only, and never call a paid service.
+| [Architecture and AI design](docs/architecture.md) | Diagrams, model, prompt, tools, speed, cost, decisions and known weaknesses |
+| [Security and privacy](docs/security-privacy.md) | Data, retention, secrets, prompt injection, deletion and known gaps |
+| [API](docs/api.md) | Endpoints with examples, validation, errors and authentication |
+| [Database](docs/database.md) | Tables and their rules |
+| [Test cases and results](docs/test-cases.md) | AI evaluation, system cases and browser journeys |
+| [Remaining capabilities](docs/remaining-capabilities.md) | Designs for voice, memory, predictions, disruptions, photos and local knowledge |
 
 ## Stack
 
@@ -62,7 +76,7 @@ frontend/src/
 e2e/             Whole journeys in a real browser
 shared/src/      Request and response schemas used by both sides
 docker/          Database setup
-docs/            Test cases and results
+docs/            Architecture, security, API, database, test results
 ```
 
 ## Run it locally
@@ -103,8 +117,8 @@ Anything missing is shown as not confirmed, never guessed.
 
 TomTom's terms do not allow its results to be stored. The app keeps the places of a trip only while
 they are needed to drive it: until the trip ends, and never for more than a day. After that the
-history shows only your own words, such as "gas". The terms also ask for a separate agreement before
-an app may give live turn-by-turn directions, so Wayfinder does not have them.
+history shows only what you call each stop, such as "gas". The terms also ask for a separate agreement
+before an app may give live turn-by-turn directions, so Wayfinder does not have them.
 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.
