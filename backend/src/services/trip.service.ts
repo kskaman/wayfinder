@@ -1,4 +1,4 @@
-import type { Trip } from '@wayfinder/shared';
+import type { Trip, TripDetail, TripStatus, UpdateTripRequest } from '@wayfinder/shared';
 import { MAX_TRIPS_LISTED } from '../config/constants.js';
 import { tripModel } from '../models/trip.model.js';
 import { AppError } from '../utils/app-error.js';
@@ -19,7 +19,38 @@ export const toTrip = (row: TripRow): Trip => ({
   })),
 });
 
+/** Where a trip may come from. Repeating a change is allowed, so a retry is harmless. */
+const ALLOWED_FROM: Record<UpdateTripRequest['status'], TripStatus[]> = {
+  active: ['confirmed', 'active'],
+  completed: ['active', 'completed'],
+  cancelled: ['confirmed', 'active', 'cancelled'],
+};
+
+const notFound = () => new AppError('NOT_FOUND', 'That trip does not exist.');
+
 export const tripService = {
+  async get(userId: string, tripId: string): Promise<TripDetail> {
+    const row = await tripModel.findById(userId, tripId);
+    if (!row) throw notFound();
+    const trip = toTrip(row);
+    const stops = row.stops.map(({ lat, lng, visitS, coordinatesExpireAt }, i) => {
+      const isUsable = coordinatesExpireAt !== null && coordinatesExpireAt > new Date();
+      const location = isUsable && lat !== null && lng !== null ? { lat, lng } : null;
+      return { ...trip.stops[i]!, location, visitS };
+    });
+    return { ...trip, stops };
+  },
+
+  async updateStatus(userId: string, tripId: string, { status }: UpdateTripRequest): Promise<Trip> {
+    const isUpdated = await tripModel.updateStatus(userId, tripId, ALLOWED_FROM[status], status);
+    const row = await tripModel.findById(userId, tripId);
+    if (!row) throw notFound();
+    if (!isUpdated) {
+      throw new AppError('CONFLICT', `This trip is already ${row.status}. Plan a new one instead.`);
+    }
+    return toTrip(row);
+  },
+
   async list(userId: string): Promise<Trip[]> {
     return (await tripModel.listByUser(userId, MAX_TRIPS_LISTED)).map(toTrip);
   },
@@ -27,7 +58,7 @@ export const tripService = {
   async remove(userId: string, tripId: string) {
     // Same answer whether the trip is missing or belongs to someone else.
     if (!(await tripModel.deleteOne(userId, tripId))) {
-      throw new AppError('NOT_FOUND', 'That trip does not exist.');
+      throw notFound();
     }
   },
 

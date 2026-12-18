@@ -20,12 +20,13 @@ export function StartPoint({ start, geolocation, onSelectPlace, onClear }: Start
       <StartPointPicker geolocation={state} onLocate={locate} onSelectPlace={onSelectPlace} />
     );
   }
-  const accuracyM = state.status === 'located' ? Math.round(state.accuracyM) : undefined;
+  const accuracy =
+    state.status === 'located' ? `Accurate to about ${Math.round(state.accuracyM)} m` : undefined;
   return (
     <>
       <SelectedPlace
         title={start.title}
-        detail={start.place?.address ?? `Accurate to about ${accuracyM} m`}
+        detail={start.place?.address ?? accuracy ?? 'Where you planned this trip from'}
         changeLabel="Change starting place"
         onChange={onClear}
       />

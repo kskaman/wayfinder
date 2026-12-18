@@ -1,4 +1,9 @@
-import { saveTripRequestSchema, tripParamsSchema, type TripListResponse } from '@wayfinder/shared';
+import {
+  saveTripRequestSchema,
+  tripParamsSchema,
+  updateTripRequestSchema,
+  type TripListResponse,
+} from '@wayfinder/shared';
 import type { RequestHandler } from 'express';
 import type { PlanService } from '../services/plan.service.js';
 import { tripService } from '../services/trip.service.js';
@@ -14,6 +19,17 @@ export const createSaveTrip =
 
 export const listTrips: RequestHandler = async (_req, res) => {
   res.json({ trips: await tripService.list(res.locals.userId) } satisfies TripListResponse);
+};
+
+export const getTrip: RequestHandler = async (req, res) => {
+  const { tripId } = validate(tripParamsSchema, req, 'params');
+  res.json(await tripService.get(res.locals.userId, tripId));
+};
+
+export const updateTrip: RequestHandler = async (req, res) => {
+  const { tripId } = validate(tripParamsSchema, req, 'params');
+  const body = validate(updateTripRequestSchema, req, 'body');
+  res.json(await tripService.updateStatus(res.locals.userId, tripId, body));
 };
 
 export const deleteTrip: RequestHandler = async (req, res) => {

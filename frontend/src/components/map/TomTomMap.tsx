@@ -5,8 +5,11 @@ import { useEffect, useRef, useState } from 'react';
 import {
   DEFAULT_CENTER,
   FIT_PADDING_PX,
+  FOLLOW_PAUSE_MS,
+  FOLLOW_ZOOM,
   pinClass,
   ROUTE_LINE,
+  VEHICLE_CLASS,
   type MapContent,
   type MapPoint,
 } from './map-config';
@@ -29,7 +32,9 @@ function createPin({ kind, number, title }: MapPoint) {
 }
 
 /** TomTom's map style, drawn with the open-source MapLibre library. */
-export default function TomTomMap({ apiKey, points, path }: MapContent & { apiKey: string }) {
+export default function TomTomMap(props: MapContent & { apiKey: string }) {
+  const { apiKey, points, path, vehicle } = props;
+  const isFollowing = vehicle !== undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   /** Set once the style has loaded, because lines cannot be drawn before that. */
   const [map, setMap] = useState<Map>();
@@ -76,7 +81,9 @@ export default function TomTomMap({ apiKey, points, path }: MapContent & { apiKe
       new Marker({ element: createPin(point) }).setLngLat(point.location).addTo(map),
     );
 
-    if (points.length === 1) {
+    if (isFollowing) {
+      // The view belongs to the driver.
+    } else if (points.length === 1) {
       map.jumpTo({ center: first.location, zoom: 13 });
     } else {
       const bounds = new LngLatBounds();
@@ -86,7 +93,30 @@ export default function TomTomMap({ apiKey, points, path }: MapContent & { apiKe
       map.fitBounds(bounds, { padding: FIT_PADDING_PX });
     }
     return () => markers.forEach((marker) => marker.remove());
-  }, [map, points, path]);
+  }, [map, points, path, isFollowing]);
+
+  const vehicleRef = useRef<{ marker: Marker; pausedUntil: number }>(undefined);
+  useEffect(() => {
+    if (!map || !isFollowing) return;
+    const element = document.createElement('div');
+    element.className = VEHICLE_CLASS;
+    const current = { marker: new Marker({ element }), pausedUntil: 0 };
+    vehicleRef.current = current;
+    const pause = () => (current.pausedUntil = Date.now() + FOLLOW_PAUSE_MS);
+    map.on('dragstart', pause);
+    map.setZoom(FOLLOW_ZOOM);
+    return () => {
+      map.off('dragstart', pause);
+      current.marker.remove();
+    };
+  }, [map, isFollowing]);
+
+  useEffect(() => {
+    const current = vehicleRef.current;
+    if (!map || !vehicle || !current) return;
+    current.marker.setLngLat(vehicle).addTo(map);
+    if (Date.now() >= current.pausedUntil) map.jumpTo({ center: vehicle });
+  }, [map, vehicle]);
 
   useEffect(() => {
     if (!map || !path) return;

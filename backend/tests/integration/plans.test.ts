@@ -1,9 +1,11 @@
-import { planResponseSchema, type PlanResponse } from '@wayfinder/shared';
+import { planResponseSchema, tripDetailSchema, type PlanResponse } from '@wayfinder/shared';
+import { isNotNull } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { db, pool } from '../../src/db/client.js';
 import { evaluationEvents, trips, tripStops, users } from '../../src/db/schema.js';
+import { tripModel } from '../../src/models/trip.model.js';
 import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
 import { toDeadline } from '../../src/services/plan.service.js';
 import { ask, geocode, propose, ScriptedAi, search, stop } from '../helpers/scripted-ai.js';
@@ -227,6 +229,60 @@ describe('saving a trip', () => {
       .post('/api/v1/trips')
       .send({ conversationId: body.conversationId, planId: body.options[0].planId })
       .expect(404);
+  });
+});
+
+describe('driving a saved trip', () => {
+  async function saveTrip() {
+    const context = await setUp([
+      [geocode('the mall'), search('gas')],
+      [propose('p1', { stops: [stop('gas', ['p3'], { category: 'fuel' })] })],
+    ]);
+    const plan = await context.plan('Mall with a gas stop');
+    if (plan.outcome !== 'planned') throw new Error(`Got ${plan.outcome}`);
+    const { body } = await context.agent
+      .post('/api/v1/trips')
+      .send({ conversationId: plan.conversationId, planId: plan.options[0].planId });
+    const url = `/api/v1/trips/${body.id}`;
+    const update = (status: string) => context.agent.patch(url).send({ status });
+    return { ...context, url, update };
+  }
+
+  it('returns where the stops are, but not where the user started', async () => {
+    const { agent, url } = await saveTrip();
+    const trip = tripDetailSchema.parse((await agent.get(url).expect(200)).body);
+    expect(trip.stops.map((s) => [s.label, s.location !== null, s.visitS])).toEqual([
+      ['Start', false, 0],
+      ['gas', true, 600],
+      ['mall', true, 0],
+    ]);
+  });
+
+  it('forgets coordinates once they expire', async () => {
+    const { agent, url } = await saveTrip();
+    await db.update(tripStops).set({ coordinatesExpireAt: new Date(0) }).where(isNotNull(tripStops.lat));
+    const { body } = await agent.get(url).expect(200);
+    expect(body.stops.every((s: { location: unknown }) => s.location === null)).toBe(true);
+
+    await tripModel.clearExpiredCoordinates();
+    expect(await db.select().from(tripStops).where(isNotNull(tripStops.lat))).toHaveLength(0);
+  });
+
+  it('can be started and finished, also when a request is repeated', async () => {
+    const { update } = await saveTrip();
+    await update('completed').expect(409);
+    await update('active').expect(200);
+    await update('active').expect(200);
+    expect((await update('completed').expect(200)).body.status).toBe('completed');
+    await update('active').expect(409);
+    await update('draft').expect(400);
+  });
+
+  it("is closed to other users", async () => {
+    const { signIn, url } = await saveTrip();
+    const other = await signIn();
+    await other.agent.get(url).expect(404);
+    await other.agent.patch(url).send({ status: 'active' }).expect(404);
   });
 });
 

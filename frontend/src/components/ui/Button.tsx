@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { Link } from 'react-router';
 
 const VARIANTS = {
   primary: 'bg-sign text-white hover:bg-sign-dark disabled:opacity-60',
@@ -7,12 +8,27 @@ const VARIANTS = {
   link: 'px-0! text-sign underline underline-offset-4 hover:text-sign-dark',
 };
 
-type ButtonProps = ComponentProps<'button'> & { variant?: keyof typeof VARIANTS };
+type Variant = { variant?: keyof typeof VARIANTS };
 
-export const Button = ({ variant = 'primary', className = '', ...props }: ButtonProps) => (
-  <button
-    type="button"
-    className={`min-h-11 rounded-lg px-4 font-semibold whitespace-nowrap ${VARIANTS[variant]} ${className}`}
+const buttonClass = (variant: keyof typeof VARIANTS, className: string) =>
+  `min-h-11 rounded-lg px-4 font-semibold whitespace-nowrap ${VARIANTS[variant]} ${className}`;
+
+export const Button = ({
+  variant = 'primary',
+  className = '',
+  ...props
+}: ComponentProps<'button'> & Variant) => (
+  <button type="button" className={buttonClass(variant, className)} {...props} />
+);
+
+/** Looks like a button, but goes to another page. */
+export const ButtonLink = ({
+  variant = 'primary',
+  className = '',
+  ...props
+}: ComponentProps<typeof Link> & Variant) => (
+  <Link
+    className={`inline-grid place-content-center ${buttonClass(variant, className)}`}
     {...props}
   />
 );

@@ -1,10 +1,18 @@
-import type { Trip } from '@wayfinder/shared';
-import { Button } from '../components/ui/Button';
+import type { Trip, TripStatus } from '@wayfinder/shared';
+import { Button, ButtonLink } from '../components/ui/Button';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
 import { Notice } from '../components/ui/Notice';
 import { useDeleteAllTrips, useDeleteTrip, useTrips } from '../hooks/useTrips';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+const STATUS_TEXT: Record<TripStatus, string> = {
+  draft: 'Draft',
+  confirmed: 'Saved',
+  active: 'In progress',
+  completed: 'Completed',
+  cancelled: 'Ended early',
+};
 
 const describeTrip = (trip: Trip) =>
   trip.stops.map((stop) => stop.label).join(' → ') || 'Trip without stops';
@@ -55,15 +63,27 @@ export function HistoryPage() {
           >
             <div className="min-w-0">
               <p className="font-semibold">{describeTrip(trip)}</p>
-              <p className="text-sm text-muted">{dateFormat.format(new Date(trip.createdAt))}</p>
+              <p className="text-sm text-muted">
+                {STATUS_TEXT[trip.status]}, planned {dateFormat.format(new Date(trip.createdAt))}
+              </p>
             </div>
-            <ConfirmButton
-              label="Delete"
-              confirmLabel="Delete trip"
-              accessibleLabel={`Delete trip: ${describeTrip(trip)}`}
-              disabled={isDeleting}
-              onConfirm={() => deleteTrip.mutate(trip.id)}
-            />
+            <div className="flex flex-wrap gap-2">
+              {(trip.status === 'confirmed' || trip.status === 'active') && (
+                <ButtonLink
+                  to={`/trips/${trip.id}/drive`}
+                  aria-label={`Drive trip: ${describeTrip(trip)}`}
+                >
+                  {trip.status === 'active' ? 'Continue trip' : 'Start trip'}
+                </ButtonLink>
+              )}
+              <ConfirmButton
+                label="Delete"
+                confirmLabel="Delete trip"
+                accessibleLabel={`Delete trip: ${describeTrip(trip)}`}
+                disabled={isDeleting}
+                onConfirm={() => deleteTrip.mutate(trip.id)}
+              />
+            </div>
           </li>
         ))}
       </ul>

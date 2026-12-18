@@ -9,12 +9,22 @@ export type MapPoint = {
   location: Coordinates;
 };
 
-export type MapContent = { points: MapPoint[]; path?: Coordinates[] };
+export type MapContent = {
+  points: MapPoint[];
+  path?: Coordinates[];
+  /** The driver's position. While it is set, the map follows it. */
+  vehicle?: Coordinates;
+};
 
 /** St. John's, Newfoundland: shown until a place is chosen. */
 export const DEFAULT_CENTER: Coordinates = { lat: 47.5615, lng: -52.7126 };
 export const FIT_PADDING_PX = 80;
+export const FOLLOW_ZOOM = 15;
+/** After the driver moves the map by hand, it stays put for a while. */
+export const FOLLOW_PAUSE_MS = 10_000;
 export const ROUTE_LINE = { color: '#00684a', width: 5 };
+
+export const VEHICLE_CLASS = 'size-6 rounded-full border-4 border-white bg-vehicle shadow-lg';
 
 /** One look for both maps. */
 export const pinClass = (kind: MapPoint['kind']) =>

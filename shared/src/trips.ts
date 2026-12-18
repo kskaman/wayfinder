@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dataSourceSchema } from './common.js';
+import { coordinatesSchema, dataSourceSchema } from './common.js';
 
 export const tripStatusSchema = z.enum(['draft', 'confirmed', 'active', 'completed', 'cancelled']);
 export type TripStatus = z.infer<typeof tripStatusSchema>;
@@ -26,6 +26,23 @@ export const tripSchema = z.object({
   stops: z.array(tripStopSchema),
 });
 export type Trip = z.infer<typeof tripSchema>;
+
+/** Everything needed to drive a saved trip. */
+export const tripDetailSchema = tripSchema.extend({
+  stops: z.array(
+    tripStopSchema.extend({
+      /** null for the start, which is never stored, and once the place data has expired. */
+      location: coordinatesSchema.nullable(),
+      visitS: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type TripDetail = z.infer<typeof tripDetailSchema>;
+
+export const updateTripRequestSchema = z.strictObject({
+  status: z.enum(['active', 'completed', 'cancelled']),
+});
+export type UpdateTripRequest = z.infer<typeof updateTripRequestSchema>;
 
 export const tripListResponseSchema = z.object({ trips: z.array(tripSchema) });
 export type TripListResponse = z.infer<typeof tripListResponseSchema>;

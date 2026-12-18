@@ -138,6 +138,7 @@ export function PlanPage() {
             <SaveTrip
               key={option.planId}
               disabled={request.isPending}
+              start={start}
               request={{ conversationId: trip.conversationId, planId: option.planId }}
             />
           </div>

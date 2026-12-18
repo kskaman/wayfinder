@@ -17,7 +17,8 @@ and never from the model.
 | Multi-stop routes, must/prefer limits, and alternatives when not everything fits | Built |
 | Choosing places by hand when the AI is slow or unavailable | Built |
 | Confirming, saving, viewing and deleting trips | Built |
-| Live location, rerouting, AI evaluation suite, prompt-injection tests | Planned |
+| Live location, rerouting after a wrong turn, and a labelled simulated drive | Built |
+| AI evaluation suite, prompt-injection tests, changing a trip while driving | Planned |
 
 Automated tests use simulated data only, and never call a paid service.
 
@@ -50,7 +51,8 @@ backend/src/
   utils/         Small shared helpers
 frontend/src/
   pages/         One component per screen
-  components/    UI grouped by area: layout, location, map, places, ui
+  components/    UI grouped by area: layout, location, map, places, plan, drive, ui
+  driving/       Follows a trip: progress, wrong turns, simulated car. No React
   hooks/         State and data fetching
   services/      API calls
   config/        Environment variables
@@ -94,6 +96,18 @@ has opening hours for some cities only. Anything missing is shown as not confirm
 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.
+
+### Driving
+
+While driving, the browser itself works out progress, arrival times and wrong turns. It sends the
+position to the server only to get a route: at the start, after leaving the route, and about every
+five minutes for new travel times. The position is never stored.
+
+To try it at a desk, save a trip, press **Start trip**, then **Start simulated drive**. The simulated
+car can take a wrong turn. It never changes the saved trip.
+
+Wayfinder follows the trip only while the page is open, and shows the route without spoken or
+turn-by-turn directions. Browsers allow location only on `localhost` or over HTTPS.
 
 ### AI
 

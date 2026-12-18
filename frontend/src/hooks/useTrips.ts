@@ -1,9 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { deleteAllTrips, deleteTrip, listTrips, saveTrip } from '../services/trip.service';
+import {
+  deleteAllTrips,
+  deleteTrip,
+  getTrip,
+  listTrips,
+  saveTrip,
+  updateTrip,
+} from '../services/trip.service';
 
 const TRIPS_KEY = ['trips'];
 
 export const useTrips = () => useQuery({ queryKey: TRIPS_KEY, queryFn: listTrips });
+
+export const useTrip = (tripId: string) =>
+  useQuery({ queryKey: [...TRIPS_KEY, tripId], queryFn: () => getTrip(tripId) });
 
 function useTripMutation<Input, Output>(mutationFn: (input: Input) => Promise<Output>) {
   const queryClient = useQueryClient();
@@ -14,5 +24,6 @@ function useTripMutation<Input, Output>(mutationFn: (input: Input) => Promise<Ou
 }
 
 export const useSaveTrip = () => useTripMutation(saveTrip);
+export const useUpdateTrip = () => useTripMutation(updateTrip);
 export const useDeleteTrip = () => useTripMutation(deleteTrip);
 export const useDeleteAllTrips = () => useTripMutation<void, void>(deleteAllTrips);

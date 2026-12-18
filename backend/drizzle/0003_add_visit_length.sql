@@ -1,0 +1,1 @@
+ALTER TABLE "trip_stops" ADD COLUMN "visit_s" integer DEFAULT 0 NOT NULL;

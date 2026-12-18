@@ -88,6 +88,8 @@ export const tripStops = pgTable(
     label: text('label').notNull(),
     placeId: text('place_id'),
     placeSource: placeSource('place_source'),
+    /** How long the user plans to stay, to work out later arrival times. */
+    visitS: integer('visit_s').notNull().default(0),
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),
     coordinatesExpireAt: timestamp('coordinates_expire_at', { withTimezone: true }),

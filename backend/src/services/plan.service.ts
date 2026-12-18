@@ -109,12 +109,13 @@ export class PlanService {
     const trip = await tripModel.create(userId, { planId, arriveBy: offer.arriveBy }, [
       // Where the user was is not needed later, so it is not stored.
       { position: 0, kind: 'origin', label: 'Start' },
-      ...itinerary.stops.map(({ label, place }, i) => ({
+      ...itinerary.stops.map(({ label, place, arriveAt, leaveAt }, i) => ({
         position: i + 1,
         kind: i === itinerary.stops.length - 1 ? ('destination' as const) : ('waypoint' as const),
         label,
         placeId: place.placeId,
         placeSource: this.source,
+        visitS: Math.round((Date.parse(leaveAt) - Date.parse(arriveAt)) / 1000),
         ...place.location,
         coordinatesExpireAt,
       })),

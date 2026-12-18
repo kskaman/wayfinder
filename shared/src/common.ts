@@ -14,6 +14,7 @@ export const errorCodeSchema = z.enum([
   'VALIDATION_ERROR',
   'UNAUTHENTICATED',
   'NOT_FOUND',
+  'CONFLICT',
   'RATE_LIMITED',
   'NO_ROUTE',
   'MAPS_UNAVAILABLE',

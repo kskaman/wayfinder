@@ -42,6 +42,9 @@ export const apiClient = {
   async post<T extends z.ZodType>(path: string, schema: T, body?: unknown): Promise<z.infer<T>> {
     return schema.parse(await (await send('POST', path, body)).json());
   },
+  async patch<T extends z.ZodType>(path: string, schema: T, body: unknown): Promise<z.infer<T>> {
+    return schema.parse(await (await send('PATCH', path, body)).json());
+  },
   async delete(path: string): Promise<void> {
     await send('DELETE', path);
   },

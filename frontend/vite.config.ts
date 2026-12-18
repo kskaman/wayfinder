@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => {
     worker: { format: 'es' },
     test: {
       environment: 'jsdom',
-      include: ['tests/**/*.test.tsx'],
+      include: ['tests/**/*.test.{ts,tsx}'],
       // Tests must never load a real map.
       env: { VITE_GOOGLE_MAPS_BROWSER_KEY: '', VITE_TOMTOM_BROWSER_KEY: '' },
     },
