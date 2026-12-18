@@ -1,0 +1,139 @@
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const id = () => uuid('id').primaryKey().defaultRandom();
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+
+export const tripStatus = pgEnum('trip_status', [
+  'draft',
+  'confirmed',
+  'active',
+  'completed',
+  'cancelled',
+]);
+export const stopKind = pgEnum('stop_kind', ['origin', 'waypoint', 'destination']);
+export const placeSource = pgEnum('place_source', ['google', 'tomtom', 'simulated']);
+export const preferenceStrength = pgEnum('preference_strength', ['must', 'prefer']);
+export const evaluationOutcome = pgEnum('evaluation_outcome', ['success', 'fallback', 'failure']);
+
+/** Anonymous: no name, email or device details are collected. */
+export const users = pgTable('users', {
+  id: id(),
+  createdAt: createdAt(),
+});
+
+const userId = () =>
+  uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: id(),
+    userId: userId(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('sessions_user_idx').on(t.userId)],
+);
+
+export const trips = pgTable(
+  'trips',
+  {
+    id: id(),
+    userId: userId(),
+    status: tripStatus('status').notNull().default('draft'),
+    arriveBy: timestamp('arrive_by', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [index('trips_user_created_idx').on(t.userId, t.createdAt)],
+);
+
+/**
+ * Google's terms allow place IDs to be kept, and coordinates for up to 30 days,
+ * but not place names or addresses. So a stop keeps the user's own label and a
+ * place ID, and its coordinates always carry an expiry date. The same rule is used
+ * for every provider.
+ */
+export const tripStops = pgTable(
+  'trip_stops',
+  {
+    id: id(),
+    tripId: uuid('trip_id')
+      .notNull()
+      .references(() => trips.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    kind: stopKind('kind').notNull(),
+    label: text('label').notNull(),
+    placeId: text('place_id'),
+    placeSource: placeSource('place_source'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    coordinatesExpireAt: timestamp('coordinates_expire_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('trip_stops_position_unique').on(t.tripId, t.position),
+    check('trip_stops_position_valid', sql`${t.position} >= 0`),
+    check(
+      'trip_stops_place_complete',
+      sql`num_nonnulls(${t.placeId}, ${t.placeSource}) IN (0, 2)`,
+    ),
+    check(
+      'trip_stops_coordinates_complete',
+      sql`num_nonnulls(${t.lat}, ${t.lng}, ${t.coordinatesExpireAt}) IN (0, 3)`,
+    ),
+  ],
+);
+
+/** Long-term preferences the user stated outright. Nothing here is inferred. */
+export const preferences = pgTable(
+  'preferences',
+  {
+    id: id(),
+    userId: userId(),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+    strength: preferenceStrength('strength').notNull().default('prefer'),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('preferences_user_key_unique').on(t.userId, t.key)],
+);
+
+/** One row per AI step. Holds measurements, never the user's text or location. */
+export const evaluationEvents = pgTable(
+  'evaluation_events',
+  {
+    id: id(),
+    traceId: uuid('trace_id').notNull(),
+    step: text('step').notNull(),
+    outcome: evaluationOutcome('outcome').notNull(),
+    model: text('model'),
+    promptVersion: text('prompt_version'),
+    latencyMs: integer('latency_ms').notNull(),
+    inputTokens: integer('input_tokens'),
+    outputTokens: integer('output_tokens'),
+    costUsd: numeric('cost_usd', { precision: 10, scale: 6 }),
+    errorCode: text('error_code'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('evaluation_events_trace_idx').on(t.traceId)],
+);
