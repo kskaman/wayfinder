@@ -149,4 +149,10 @@ export const SYSTEM_CASES: SystemCase[] = [
     expected: 'No coordinates are sent to it',
     test: "a normal turn never sends the user's coordinates, or any others, to the model",
   },
+  {
+    topic: 'Privacy',
+    situation: 'Saving a trip fails in the database, and the error quotes the trip',
+    expected: 'The log gets the error code, without the label, the coordinates or any ID',
+    test: 'what is logged about an error leaves out the values of a query that the database refused',
+  },
 ];
