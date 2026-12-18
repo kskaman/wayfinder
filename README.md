@@ -88,8 +88,8 @@ The app starts with simulated places, clearly labelled, and needs no API keys.
 | `tomtom` | TomTom (backup) | `TOMTOM_SERVER_KEY`, `VITE_TOMTOM_BROWSER_KEY` |
 
 The switch is manual on purpose. Google's terms do not allow its data alongside another provider's
-map, so search and map always change together. TomTom search does not report accessible parking, so
-the app shows it as "not stated".
+map, so search and map always change together. TomTom search does not report accessible parking, and
+has opening hours for some cities only. Anything missing is shown as not confirmed, never guessed.
 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.

@@ -8,6 +8,7 @@ import {
 } from '@wayfinder/shared';
 import { z } from 'zod';
 import {
+  DAY_MS,
   MAPS_TIMEOUT_MS,
   MAX_PLACE_RESULTS,
   PLACE_SEARCH_RADIUS_M,
@@ -26,7 +27,18 @@ const PLACE_FIELDS = [
   'places.formattedAddress',
   'places.location',
   'places.accessibilityOptions',
+  'places.businessStatus',
+  // Opening hours put a search in Google's dearest tier, with 1,000 free a month.
+  'places.currentOpeningHours.periods',
+  'places.utcOffsetMinutes',
 ].join(',');
+
+/** A wall-clock time at the place. Google leaves out values that are zero. */
+const pointSchema = z.object({
+  date: z.object({ year: z.number(), month: z.number(), day: z.number() }),
+  hour: z.number().default(0),
+  minute: z.number().default(0),
+});
 
 const textSearchSchema = z.object({
   places: z
@@ -36,6 +48,16 @@ const textSearchSchema = z.object({
         displayName: z.object({ text: z.string() }),
         formattedAddress: z.string().default(''),
         location: z.object({ latitude: z.number(), longitude: z.number() }),
+        /** Only businesses have one. */
+        businessStatus: z.string().optional(),
+        currentOpeningHours: z
+          .object({
+            periods: z
+              .array(z.object({ open: pointSchema, close: pointSchema.optional() }))
+              .default([]),
+          })
+          .optional(),
+        utcOffsetMinutes: z.number().optional(),
         accessibilityOptions: z
           .object({ wheelchairAccessibleParking: z.boolean().optional() })
           .optional(),
@@ -98,6 +120,20 @@ const matrixSchema = z.array(
     .and(legSchema),
 );
 
+function toOpenPeriods({
+  currentOpeningHours,
+  utcOffsetMinutes,
+}: z.infer<typeof textSearchSchema>['places'][number]) {
+  if (!currentOpeningHours || utcOffsetMinutes === undefined) return null;
+  const toMs = ({ date, hour, minute }: z.infer<typeof pointSchema>) =>
+    Date.UTC(date.year, date.month - 1, date.day, hour, minute - utcOffsetMinutes);
+  return currentOpeningHours.periods.map(({ open, close }) => ({
+    opens: new Date(toMs(open)).toISOString(),
+    // No closing time means it never closes. Google only describes the next seven days.
+    closes: new Date(close ? toMs(close) : toMs(open) + 7 * DAY_MS).toISOString(),
+  }));
+}
+
 const toWaypoint = ({ lat, lng }: Coordinates) => ({
   location: { latLng: { latitude: lat, longitude: lng } },
 });
@@ -130,6 +166,8 @@ export class GoogleMapsProvider implements MapsProvider {
         name: p.displayName.text,
         address: p.formattedAddress,
         location: { lat: p.location.latitude, lng: p.location.longitude },
+        kind: p.businessStatus ? 'business' : 'address',
+        openPeriods: toOpenPeriods(p),
         wheelchairAccessibleParking: p.accessibilityOptions?.wheelchairAccessibleParking ?? null,
       }),
     );

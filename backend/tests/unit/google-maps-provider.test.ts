@@ -10,6 +10,16 @@ const place = {
   displayName: { text: 'Test Mall' },
   formattedAddress: '1 Test Road',
   location: { latitude: 47.5, longitude: -52.7 },
+  businessStatus: 'OPERATIONAL',
+  utcOffsetMinutes: -210,
+  currentOpeningHours: {
+    periods: [
+      {
+        open: { date: { year: 2026, month: 12, day: 18 }, hour: 8, minute: 30 },
+        close: { date: { year: 2026, month: 12, day: 18 }, hour: 21 },
+      },
+    ],
+  },
 };
 
 it('maps a Google place and keeps unknown accessibility as null', async () => {
@@ -21,9 +31,17 @@ it('maps a Google place and keeps unknown accessibility as null', async () => {
       name: 'Test Mall',
       address: '1 Test Road',
       location: { lat: 47.5, lng: -52.7 },
+      kind: 'business',
+      openPeriods: [{ opens: '2026-12-18T12:00:00.000Z', closes: '2026-12-19T00:30:00.000Z' }],
       wheelchairAccessibleParking: null,
     },
   ]);
+});
+
+it('does not guess opening hours that Google leaves out', async () => {
+  const { currentOpeningHours: _, ...withoutHours } = place;
+  const provider = new GoogleMapsProvider('key', respondWith({ places: [withoutHours] }));
+  expect((await provider.searchPlaces({ query: 'mall' }))[0]!.openPeriods).toBeNull();
 });
 
 it('treats a response without places as no results', async () => {

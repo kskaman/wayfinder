@@ -13,6 +13,8 @@ const place = (placeId: string, lng: number, parking: boolean | null = null): Pl
   name: placeId,
   address: '',
   location: { lat: 47.56, lng },
+  kind: 'business',
+  openPeriods: null,
   wheelchairAccessibleParking: parking,
 });
 
@@ -98,6 +100,24 @@ it('does not waste the shortlist on places that cannot be used', async () => {
   const result = await plan(new SimulatedMapsProvider(), request({ waypoints: [fuel] }));
   if (result.outcome !== 'planned') throw new Error('Expected a plan');
   expect(result.plan.stops[0]!.placeId).toBe('yes');
+});
+
+it('turns opening hours into times on this trip', async () => {
+  const body = request();
+  const [fuel] = body.waypoints[0]!.candidates;
+  const statusWhenOpenFrom = async (minutes: number) => {
+    fuel!.openPeriods = [
+      {
+        opens: minutesLater(minutes).toISOString(),
+        closes: minutesLater(120).toISOString(),
+      },
+    ];
+    const result = await plan(new SimulatedMapsProvider(), body);
+    const { checks } = result.outcome === 'planned' ? result.plan : result.alternatives[0]!;
+    return checks.find((c) => c.constraint === 'opening_hours' && c.stopId === 'fuel')?.status;
+  };
+  expect(await statusWhenOpenFrom(0)).toBe('met');
+  expect(await statusWhenOpenFrom(60)).toBe('not_met');
 });
 
 it('reports an impossible destination and an outage as different errors', async () => {

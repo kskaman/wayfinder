@@ -1,5 +1,5 @@
 const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
+export const DAY_MS = 24 * 60 * MINUTE_MS;
 
 export const SESSION_COOKIE = 'wayfinder_session';
 export const SESSION_TTL_MS = 30 * DAY_MS;

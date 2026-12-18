@@ -13,6 +13,8 @@ export type Candidate = {
   placeId: string;
   /** null means the provider does not say. */
   wheelchairAccessibleParking: boolean | null;
+  /** Seconds after departure. null means unknown, undefined that hours do not apply. */
+  openPeriods?: { fromS: number; untilS: number }[] | null;
 };
 
 export type PlannedStop = {
@@ -39,7 +41,13 @@ export type Problem = {
 };
 
 export type Check = {
-  constraint: 'visit' | 'order' | 'arrive_by' | 'max_detour' | 'accessible_parking';
+  constraint:
+    | 'visit'
+    | 'order'
+    | 'arrive_by'
+    | 'max_detour'
+    | 'accessible_parking'
+    | 'opening_hours';
   strength: Strength;
   status: 'met' | 'not_confirmed' | 'not_met';
   stopId?: string;
@@ -120,7 +128,7 @@ export function evaluate(
     drivingS,
     distanceM: legs.reduce((sum, leg) => sum + leg.distanceM, 0),
     arriveS: clock,
-    checks: runChecks(problem, route, { arriveS: clock, detourS: drivingS - directDrivingS }),
+    checks: runChecks(problem, route, stops, { arriveS: clock, detourS: drivingS - directDrivingS }),
   };
 }
 
@@ -130,6 +138,7 @@ export const brokenMusts = (plan: Plan) =>
 function runChecks(
   { waypoints, destination, order, arriveWithin, maxDetour }: Problem,
   route: Visit[],
+  timings: Plan['stops'],
   { arriveS, detourS }: { arriveS: number; detourS: number },
 ): Check[] {
   const checks: Check[] = [];
@@ -161,6 +170,15 @@ function runChecks(
       stopId: id,
     });
   }
+
+  route.forEach(({ stopId, candidate: { openPeriods } }, i) => {
+    if (openPeriods === undefined) return;
+    const { arriveS, leaveS } = timings[i]!;
+    // Open for the whole visit, so nobody arrives two minutes before closing.
+    const isOpen = openPeriods?.some((p) => p.fromS <= arriveS && leaveS <= p.untilS);
+    const status = openPeriods === null ? 'not_confirmed' : isOpen ? 'met' : 'not_met';
+    checks.push({ constraint: 'opening_hours', strength: 'must', status, stopId });
+  });
 
   if (arriveWithin) checks.push(checkLimit('arrive_by', arriveS, arriveWithin));
   if (maxDetour) checks.push(checkLimit('max_detour', detourS, maxDetour));

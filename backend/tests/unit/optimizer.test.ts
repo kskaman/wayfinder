@@ -130,6 +130,36 @@ describe('accessible parking', () => {
   });
 });
 
+describe('opening hours', () => {
+  const open = (fromMinute: number, untilMinute: number) => ({
+    ...place('fuelA'),
+    openPeriods: [{ fromS: fromMinute * MINUTE, untilS: untilMinute * MINUTE }],
+  });
+  const solve = (...candidates: Candidate[]) =>
+    optimize(problem([stop('fuel', candidates)]), travel);
+
+  // Fuel A is reached at minute 5 and left at minute 15.
+  it('accepts a place that is open for the whole visit', () => {
+    expect(check(planned(solve(open(5, 15))), 'opening_hours')?.status).toBe('met');
+  });
+
+  it.each([
+    ['opens after we arrive', open(6, 60)],
+    ['closes before we would leave', open(0, 14)],
+    ['does not open at all', { ...place('fuelA'), openPeriods: [] }],
+  ])('goes elsewhere when the place %s', (_reason, closed) => {
+    const plan = planned(solve(closed, { ...place('fuelFar'), openPeriods: null }));
+    expect(placesOf(plan)[0]).toBe('fuelFar');
+    expect(check(plan, 'opening_hours')?.status).toBe('not_confirmed');
+  });
+
+  it('explains that the only place is closed', () => {
+    const options = alternatives(solve(open(6, 60)));
+    expect(check(options[0]!, 'opening_hours')).toMatchObject({ status: 'not_met' });
+    expect(placesOf(options[1]!)).toEqual(['mall']);
+  });
+});
+
 describe('limits', () => {
   it('skips an optional stop only when that saves the deadline', () => {
     const optional = { ...coffee, strength: 'prefer' as const };

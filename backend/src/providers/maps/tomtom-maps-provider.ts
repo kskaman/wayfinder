@@ -7,6 +7,7 @@ import {
 } from '@wayfinder/shared';
 import { z } from 'zod';
 import { MAPS_TIMEOUT_MS, MAX_PLACE_RESULTS } from '../../config/constants.js';
+import { fromLocalTime } from '../../utils/local-time.js';
 import type { MapsProvider } from './maps-provider.js';
 import { toGrid, toRoute } from './route-utils.js';
 
@@ -14,12 +15,23 @@ const SEARCH_URL = 'https://api.tomtom.com/search/2/search';
 const ROUTE_URL = 'https://api.tomtom.com/routing/1/calculateRoute';
 const MATRIX_URL = 'https://api.tomtom.com/routing/matrix/2';
 
+/** A wall-clock time at the place, such as { date: "2026-12-18", hour: 8, minute: 0 }. */
+const timeSchema = z.object({ date: z.iso.date(), hour: z.number(), minute: z.number() });
+
 const searchSchema = z.object({
   results: z.array(
     z.object({
       id: z.string(),
       // Absent when the result is a street or an address instead of a business.
-      poi: z.object({ name: z.string() }).optional(),
+      poi: z
+        .object({
+          name: z.string(),
+          openingHours: z
+            .object({ timeRanges: z.array(z.object({ startTime: timeSchema, endTime: timeSchema })) })
+            .optional(),
+          timeZone: z.object({ ianaId: z.string() }).optional(),
+        })
+        .optional(),
       address: z.object({ freeformAddress: z.string() }),
       position: z.object({ lat: z.number(), lon: z.number() }),
     }),
@@ -66,6 +78,19 @@ const matrixSchema = z.object({
   ),
 });
 
+function toOpenPeriods(poi: z.infer<typeof searchSchema>['results'][number]['poi']) {
+  if (!poi?.openingHours || !poi.timeZone) return null;
+  const { ianaId } = poi.timeZone;
+  const toIso = ({ date, hour, minute }: z.infer<typeof timeSchema>) => {
+    const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+    return fromLocalTime({ year, month, day, hour, minute }, ianaId).toISOString();
+  };
+  return poi.openingHours.timeRanges.map(({ startTime, endTime }) => ({
+    opens: toIso(startTime),
+    closes: toIso(endTime),
+  }));
+}
+
 const toPoint = ({ lat, lng }: Coordinates) => ({ point: { latitude: lat, longitude: lng } });
 
 export class TomTomMapsProvider implements MapsProvider {
@@ -81,6 +106,8 @@ export class TomTomMapsProvider implements MapsProvider {
     const url = new URL(`${SEARCH_URL}/${encodeURIComponent(query)}.json`);
     url.searchParams.set('key', this.apiKey);
     url.searchParams.set('limit', String(MAX_PLACE_RESULTS));
+    url.searchParams.set('openingHours', 'nextSevenDays');
+    url.searchParams.set('timeZone', 'iana');
     if (near) {
       // Without a radius this ranks nearby places first but still allows distant ones.
       url.searchParams.set('lat', String(near.lat));
@@ -97,6 +124,8 @@ export class TomTomMapsProvider implements MapsProvider {
         name: poi?.name ?? address.freeformAddress,
         address: poi ? address.freeformAddress : '',
         location: { lat: position.lat, lng: position.lon },
+        kind: poi ? 'business' : 'address',
+        openPeriods: toOpenPeriods(poi),
         // This search does not report accessibility, so it is unknown, not "no".
         wheelchairAccessibleParking: null,
       }),

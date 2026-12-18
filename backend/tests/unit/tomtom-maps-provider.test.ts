@@ -6,7 +6,18 @@ const respondWith = (body: unknown, status = 200) =>
 
 const business = {
   id: 'poi-1',
-  poi: { name: 'Test Mall' },
+  poi: {
+    name: 'Test Mall',
+    openingHours: {
+      timeRanges: [
+        {
+          startTime: { date: '2026-12-18', hour: 8, minute: 30 },
+          endTime: { date: '2026-12-18', hour: 21, minute: 0 },
+        },
+      ],
+    },
+    timeZone: { ianaId: 'America/St_Johns' },
+  },
   address: { freeformAddress: '1 Test Road, Testville' },
   position: { lat: 47.5, lon: -52.7 },
 };
@@ -25,6 +36,9 @@ it('maps businesses and streets, and leaves accessibility unknown', async () => 
       name: 'Test Mall',
       address: '1 Test Road, Testville',
       location: { lat: 47.5, lng: -52.7 },
+      kind: 'business',
+      // St. John's is three and a half hours behind UTC in winter.
+      openPeriods: [{ opens: '2026-12-18T12:00:00.000Z', closes: '2026-12-19T00:30:00.000Z' }],
       wheelchairAccessibleParking: null,
     },
     {
@@ -32,6 +46,8 @@ it('maps businesses and streets, and leaves accessibility unknown', async () => 
       name: 'Test Road, Testville',
       address: '',
       location: { lat: 47.6, lng: -52.8 },
+      kind: 'address',
+      openPeriods: null,
       wheelchairAccessibleParking: null,
     },
   ]);

@@ -5,6 +5,7 @@ import {
   evaluate,
   optimize,
   ORIGIN,
+  type Candidate,
   type Optimized,
   type Plan,
   type PlannedStop,
@@ -46,6 +47,7 @@ export class TripPlannerService {
       request.waypoints,
       origin,
       destination.place.location,
+      request.departAt,
       MAX_PLACES,
     );
     const places = waypoints.flatMap((waypoint) => waypoint.candidates);
@@ -102,7 +104,28 @@ const slowDown =
 
 function toProblem({ waypoints, destination, arriveBy, departAt, order, maxDetour }: PlanRequest) {
   const { place, ...stop } = destination;
-  const problem: Problem = { waypoints, destination: { ...stop, candidate: place }, order, maxDetour };
+  const secondsAfterStart = (iso: string) => (Date.parse(iso) - departAt.getTime()) / 1000;
+  const toCandidate = ({ kind, openPeriods, ...rest }: Place): Candidate => ({
+    ...rest,
+    openPeriods:
+      kind === 'address'
+        ? undefined
+        : openPeriods &&
+          openPeriods.map(({ opens, closes }) => ({
+            fromS: secondsAfterStart(opens),
+            untilS: secondsAfterStart(closes),
+          })),
+  });
+
+  const problem: Problem = {
+    waypoints: waypoints.map((waypoint) => ({
+      ...waypoint,
+      candidates: waypoint.candidates.map(toCandidate),
+    })),
+    destination: { ...stop, candidate: toCandidate(place) },
+    order,
+    maxDetour,
+  };
   if (arriveBy) {
     const seconds = Math.floor((arriveBy.time.getTime() - departAt.getTime()) / 1000);
     problem.arriveWithin = { seconds, strength: arriveBy.strength };

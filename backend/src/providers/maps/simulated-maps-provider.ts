@@ -19,6 +19,8 @@ const simulated = (
     name,
     address: 'Simulated address',
     location: { lat, lng },
+    kind: 'business',
+    openPeriods: null,
     wheelchairAccessibleParking,
   },
   tags,
