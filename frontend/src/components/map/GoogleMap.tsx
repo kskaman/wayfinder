@@ -2,19 +2,33 @@ import {
   AdvancedMarker,
   APIProvider,
   Map,
-  Pin,
   useApiLoadingStatus,
   useMap,
 } from '@vis.gl/react-google-maps';
 import { useEffect } from 'react';
-import { DEFAULT_CENTER, FIT_PADDING_PX, PIN_COLORS, type MapPoint } from './map-config';
+import {
+  DEFAULT_CENTER,
+  FIT_PADDING_PX,
+  pinClass,
+  ROUTE_LINE,
+  type MapContent,
+} from './map-config';
 import { MapLoadError } from './MapMessage';
 
-type GoogleMapProps = { apiKey: string; points: MapPoint[] };
-
-/** Keeps every chosen point in view. */
-function FitToPoints({ points }: { points: MapPoint[] }) {
+/** Draws the route and keeps everything in view. */
+function RouteAndView({ points, path }: MapContent) {
   const map = useMap();
+
+  useEffect(() => {
+    if (!map || !path) return;
+    const line = new google.maps.Polyline({
+      map,
+      path,
+      strokeColor: ROUTE_LINE.color,
+      strokeWeight: ROUTE_LINE.width,
+    });
+    return () => line.setMap(null);
+  }, [map, path]);
 
   useEffect(() => {
     const [first] = points;
@@ -25,14 +39,16 @@ function FitToPoints({ points }: { points: MapPoint[] }) {
       return;
     }
     const bounds = new google.maps.LatLngBounds();
-    for (const point of points) bounds.extend(point.location);
+    for (const location of [...points.map((point) => point.location), ...(path ?? [])]) {
+      bounds.extend(location);
+    }
     map.fitBounds(bounds, FIT_PADDING_PX);
-  }, [map, points]);
+  }, [map, points, path]);
 
   return null;
 }
 
-function MapWithPoints({ points }: { points: MapPoint[] }) {
+function MapWithContent({ points, path }: MapContent) {
   const status = useApiLoadingStatus();
   if (status === 'FAILED' || status === 'AUTH_FAILURE') return <MapLoadError />;
   return (
@@ -44,18 +60,18 @@ function MapWithPoints({ points }: { points: MapPoint[] }) {
       streetViewControl={false}
       mapTypeControl={false}
     >
-      {points.map(({ id, title, location }) => (
+      {points.map(({ id, kind, number, title, location }) => (
         <AdvancedMarker key={id} position={location} title={title}>
-          <Pin background={PIN_COLORS[id]} borderColor="#ffffff" glyphColor="#ffffff" />
+          <div className={pinClass(kind)}>{number}</div>
         </AdvancedMarker>
       ))}
-      <FitToPoints points={points} />
+      <RouteAndView points={points} path={path} />
     </Map>
   );
 }
 
-export const GoogleMap = ({ apiKey, points }: GoogleMapProps) => (
+export const GoogleMap = ({ apiKey, ...content }: MapContent & { apiKey: string }) => (
   <APIProvider apiKey={apiKey}>
-    <MapWithPoints points={points} />
+    <MapWithContent {...content} />
   </APIProvider>
 );

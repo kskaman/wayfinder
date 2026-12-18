@@ -47,9 +47,9 @@ const plan = (maps: SimulatedMapsProvider, body: PlanRequest) =>
 it('returns a real route for the chosen plan', async () => {
   const result = await plan(new SimulatedMapsProvider(), request());
   if (result.outcome !== 'planned') throw new Error('Expected a plan');
-  expect(result.plan.stops.map((stop) => stop.placeId)).toEqual(['fuel', 'mall']);
-  expect(result.plan.drivingS).toBe(result.route.durationS);
-  expect(result.plan.arriveS).toBe(result.route.durationS + 600);
+  expect(result.option.plan.stops.map((stop) => stop.placeId)).toEqual(['fuel', 'mall']);
+  expect(result.option.plan.drivingS).toBe(result.option.route.durationS);
+  expect(result.option.plan.arriveS).toBe(result.option.route.durationS + 600);
 });
 
 it('notices when live traffic breaks a deadline that typical times would meet', async () => {
@@ -59,7 +59,7 @@ it('notices when live traffic breaks a deadline that typical times would meet', 
 
   const result = await plan(new SlowTrafficMaps(2), body);
   if (result.outcome !== 'conflict') throw new Error('Expected a conflict');
-  expect(result.alternatives[0]!.arriveS).toBeGreaterThan(30 * 60);
+  expect(result.options[0]!.plan.arriveS).toBeGreaterThan(30 * 60);
 });
 
 it('drops an optional stop when live traffic makes the deadline tight', async () => {
@@ -67,8 +67,21 @@ it('drops an optional stop when live traffic makes the deadline tight', async ()
   body.waypoints[0]!.strength = 'prefer';
   const result = await plan(new SlowTrafficMaps(2), body);
   if (result.outcome !== 'planned') throw new Error('Expected a plan');
-  expect(result.plan.stops.map((stop) => stop.placeId)).toEqual(['mall']);
-  expect(result.route.legs).toHaveLength(1);
+  expect(result.option.plan.stops.map((stop) => stop.placeId)).toEqual(['mall']);
+  expect(result.option.route.legs).toHaveLength(1);
+});
+
+it('gives every compromise a real route with live traffic', async () => {
+  const result = await plan(
+    new SlowTrafficMaps(1.2),
+    request({ arriveBy: { time: minutesLater(20), strength: 'must' } }),
+  );
+  if (result.outcome !== 'conflict') throw new Error('Expected a conflict');
+  expect(result.options).toHaveLength(2);
+  for (const { plan: option, route } of result.options) {
+    expect(route.legs).toHaveLength(option.stops.length);
+    expect(option.drivingS).toBe(route.durationS);
+  }
 });
 
 it('stays inside the travel-time budget and keeps a place for every stop', async () => {
@@ -85,7 +98,7 @@ it('stays inside the travel-time budget and keeps a place for every stop', async
   const [from, to] = travelTimes.mock.calls[0]!;
   expect(from.length * to.length).toBeLessThanOrEqual(MAX_TRAVEL_TIME_PAIRS);
   if (result.outcome !== 'planned') throw new Error('Expected a plan');
-  expect(result.plan.stops).toHaveLength(4);
+  expect(result.option.plan.stops).toHaveLength(4);
 });
 
 it('does not waste the shortlist on places that cannot be used', async () => {
@@ -99,7 +112,7 @@ it('does not waste the shortlist on places that cannot be used', async () => {
   };
   const result = await plan(new SimulatedMapsProvider(), request({ waypoints: [fuel] }));
   if (result.outcome !== 'planned') throw new Error('Expected a plan');
-  expect(result.plan.stops[0]!.placeId).toBe('yes');
+  expect(result.option.plan.stops[0]!.placeId).toBe('yes');
 });
 
 it('turns opening hours into times on this trip', async () => {
@@ -113,7 +126,7 @@ it('turns opening hours into times on this trip', async () => {
       },
     ];
     const result = await plan(new SimulatedMapsProvider(), body);
-    const { checks } = result.outcome === 'planned' ? result.plan : result.alternatives[0]!;
+    const { checks } = result.outcome === 'planned' ? result.option.plan : result.options[0]!.plan;
     return checks.find((c) => c.constraint === 'opening_hours' && c.stopId === 'fuel')?.status;
   };
   expect(await statusWhenOpenFrom(0)).toBe('met');

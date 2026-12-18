@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { coordinatesSchema, dataSourceSchema } from './common.js';
-import { requirementStatusSchema, routeSchema } from './directions.js';
+import { MAX_STOPS, requirementStatusSchema, routeSchema } from './directions.js';
 import { placeSchema } from './places.js';
 
 const isTimeZone = (value: string) => {
@@ -12,15 +12,38 @@ const isTimeZone = (value: string) => {
   }
 };
 
-export const planRequestSchema = z.strictObject({
-  message: z.string().trim().min(2, 'Tell us where you want to go').max(500),
-  start: coordinatesSchema,
-  /** The user's own, so "4:30 pm" means their 4:30. For example America/St_Johns. */
-  timeZone: z.string().max(60).refine(isTimeZone, 'Unknown time zone'),
-  /** Send it back to answer a question or change a plan. */
-  conversationId: z.uuid().optional(),
-});
+/** The user's own, so "4:30 pm" means their 4:30. For example America/St_Johns. */
+const timeZoneSchema = z.string().max(60).refine(isTimeZone, 'Unknown time zone');
+
+export const planRequestSchema = z
+  .strictObject({
+    start: coordinatesSchema,
+    timeZone: timeZoneSchema,
+    /** Send it back to answer a question or change a plan. */
+    conversationId: z.uuid().optional(),
+    message: z.string().trim().min(2, 'Tell us where you want to go').max(500).optional(),
+    /**
+     * A tap on one of the places a question offered. It is sent as an ID because a place
+     * name is outside text, and must never be read as something the user said.
+     */
+    chosenPlaceId: z.string().min(1).max(300).optional(),
+  })
+  .refine((body) => (body.message === undefined) !== (body.chosenPlaceId === undefined), {
+    message: 'Send either message or chosenPlaceId',
+  });
 export type PlanRequestBody = z.infer<typeof planRequestSchema>;
+
+/** What the user typed to find the place. Provider names are not stored. */
+const labelSchema = z.string().trim().min(1).max(60);
+const chosenPlaceSchema = z.strictObject({ label: labelSchema, place: placeSchema });
+
+/** Planning without the AI, from places the user picked in the search. */
+export const manualPlanRequestSchema = z.strictObject({
+  start: coordinatesSchema,
+  destination: chosenPlaceSchema,
+  stops: z.array(chosenPlaceSchema).max(MAX_STOPS - 1),
+});
+export type ManualPlanRequest = z.infer<typeof manualPlanRequestSchema>;
 
 export const planCheckSchema = z.object({
   constraint: z.enum([
@@ -57,6 +80,14 @@ export const itinerarySchema = z.object({
 });
 export type Itinerary = z.infer<typeof itinerarySchema>;
 
+export const planOptionSchema = z.object({
+  /** Needed to save this option. Every plan gets a new one. */
+  planId: z.uuid(),
+  itinerary: itinerarySchema,
+  route: routeSchema,
+});
+export type PlanOption = z.infer<typeof planOptionSchema>;
+
 const planBase = z.object({
   conversationId: z.uuid(),
   source: dataSourceSchema,
@@ -77,15 +108,14 @@ export const planResponseSchema = z.discriminatedUnion('outcome', [
   }),
   solvedBase.extend({
     outcome: z.literal('planned'),
-    itinerary: itinerarySchema,
-    route: routeSchema,
+    options: z.tuple([planOptionSchema]),
     /** The second choice and how much later it would arrive, to explain the first. */
     runnerUp: z.object({ itinerary: itinerarySchema, laterByS: z.number() }).nullable(),
   }),
   solvedBase.extend({
     outcome: z.literal('conflict'),
     /** Each one breaks something the user asked for, as its checks explain. */
-    alternatives: z.array(itinerarySchema).min(1),
+    options: z.array(planOptionSchema).min(1),
   }),
 ]);
 export type PlanResponse = z.infer<typeof planResponseSchema>;

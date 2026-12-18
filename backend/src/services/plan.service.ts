@@ -1,22 +1,28 @@
+import { randomUUID } from 'node:crypto';
 import type {
   DataSource,
   Itinerary,
+  ManualPlanRequest,
   Place,
   PlanCheck,
   PlanRequestBody,
   PlanResponse,
+  SaveTripRequest,
+  Trip,
 } from '@wayfinder/shared';
 import { ConversationStore, type Conversation } from '../agent/conversation.js';
 import type { TripAgent } from '../agent/trip-agent.js';
 import type { TripProposal } from '../agent/tools.js';
-import { DAY_MS, MINUTE_MS } from '../config/constants.js';
+import { COORDINATES_TTL_MS, DAY_MS, MINUTE_MS } from '../config/constants.js';
 import { evaluationEventModel, type EvaluationEvent } from '../models/evaluation-event.model.js';
+import { tripModel } from '../models/trip.model.js';
 import type { Plan } from '../planning/optimizer.js';
 import { estimateStopDuration } from '../planning/stop-duration.js';
 import { AppError } from '../utils/app-error.js';
 import { fromLocalTime, toLocalTime } from '../utils/local-time.js';
 import { logger } from '../utils/logger.js';
-import type { PlanRequest, TripPlannerService } from './trip-planner.service.js';
+import { toTrip } from './trip.service.js';
+import type { PlanRequest, RoutedPlan, TripPlannerService } from './trip-planner.service.js';
 
 const DESTINATION_ID = 'destination';
 /** "By 00:30", said at 23:50, means tomorrow. "By 16:30", said at 17:00, is too late. */
@@ -40,25 +46,80 @@ export class PlanService {
       );
     }
     const conversation = this.openConversation(userId, body);
+    const message = body.message ?? describeChoice(conversation, body.chosenPlaceId!);
     const now = new Date();
     const events: EvaluationEvent[] = [];
     try {
       const decision = await this.agent.run({
         conversation,
-        message: body.message,
+        message,
         localTime: describeLocalTime(now, body.timeZone),
         record: (event) => events.push({ ...event, traceId }),
       });
       if (decision.type === 'ask') {
-        return this.ask(conversation, body.message, decision.question, decision.options);
+        return this.ask(conversation, message, decision.question, decision.options);
       }
-      return await this.solve(conversation, body, decision.proposal, now);
+      return await this.solve(conversation, message, decision.proposal, now, body.timeZone);
     } finally {
       // Measurements must never be the reason that a plan fails.
       void evaluationEventModel
         .addMany(events)
         .catch((err: unknown) => logger.error({ err }, 'Could not store evaluation events'));
     }
+  }
+
+  /** The way to plan when the AI is down, or when the user prefers it. */
+  async planManually(userId: string, body: ManualPlanRequest): Promise<PlanResponse> {
+    const conversation = this.conversations.create(userId, body.start);
+    const proposal: TripProposal = {
+      startRef: null,
+      destination: {
+        ref: conversation.remember(body.destination.place),
+        label: body.destination.label,
+        accessibleParking: 'none',
+      },
+      stops: body.stops.map(({ label, place }, i) => ({
+        id: `stop_${i + 1}`,
+        label,
+        category: 'other',
+        refs: [conversation.remember(place)],
+        optional: false,
+        visitMinutes: null,
+        accessibleParking: 'none',
+      })),
+      order: [],
+      arriveBy: null,
+      maxDetour: null,
+      cannotVerify: [],
+    };
+    return this.solve(conversation, 'Chose the places by hand.', proposal, new Date(), 'UTC');
+  }
+
+  /** Saves a plan the user has seen. Safe to repeat: the same plan is only saved once. */
+  async confirm(userId: string, { conversationId, planId }: SaveTripRequest): Promise<Trip> {
+    const saved = await tripModel.findByPlan(userId, planId);
+    if (saved) return toTrip(saved);
+
+    const offer = this.conversations.find(userId, conversationId)?.offer;
+    const itinerary = offer?.options.find((option) => option.planId === planId)?.itinerary;
+    if (!offer || !itinerary) {
+      throw new AppError('NOT_FOUND', 'That plan is out of date. Please plan the trip again.');
+    }
+    const coordinatesExpireAt = new Date(Date.now() + COORDINATES_TTL_MS);
+    const trip = await tripModel.create(userId, { planId, arriveBy: offer.arriveBy }, [
+      // Where the user was is not needed later, so it is not stored.
+      { position: 0, kind: 'origin', label: 'Start' },
+      ...itinerary.stops.map(({ label, place }, i) => ({
+        position: i + 1,
+        kind: i === itinerary.stops.length - 1 ? ('destination' as const) : ('waypoint' as const),
+        label,
+        placeId: place.placeId,
+        placeSource: this.source,
+        ...place.location,
+        coordinatesExpireAt,
+      })),
+    ]);
+    return toTrip(trip);
   }
 
   private openConversation(userId: string, { conversationId, start }: PlanRequestBody) {
@@ -82,9 +143,10 @@ export class PlanService {
 
   private async solve(
     conversation: Conversation,
-    { message, timeZone }: PlanRequestBody,
+    message: string,
     proposal: TripProposal,
     departAt: Date,
+    timeZone: string,
   ): Promise<PlanResponse> {
     const deadline = proposal.arriveBy && toDeadline(proposal.arriveBy, departAt, timeZone);
     if (deadline && deadline <= departAt) {
@@ -98,6 +160,11 @@ export class PlanService {
     conversation.trip = deadline ? withClockTime(proposal, deadline, timeZone) : proposal;
     conversation.turns.push({ driver: message, app: 'Proposed the current trip.' });
 
+    const toOption = ({ plan, route }: RoutedPlan) => ({
+      planId: randomUUID(),
+      itinerary: toItinerary(plan),
+      route,
+    });
     const toItinerary = createItineraryMapper(proposal, conversation, departAt);
     const common = {
       conversationId: conversation.id,
@@ -107,20 +174,30 @@ export class PlanService {
       cannotVerify: proposal.cannotVerify,
     };
     if (result.outcome === 'conflict') {
-      return { ...common, outcome: 'conflict', alternatives: result.alternatives.map(toItinerary) };
+      const options = result.options.map(toOption);
+      conversation.offer = { options, arriveBy: deadline };
+      return { ...common, outcome: 'conflict', options };
     }
-    const { plan, route, runnerUp } = result;
+    const option = toOption(result.option);
+    const { runnerUp } = result;
+    conversation.offer = { options: [option], arriveBy: deadline };
     return {
       ...common,
       outcome: 'planned',
-      itinerary: toItinerary(plan),
-      route,
+      options: [option],
       runnerUp: runnerUp && {
         itinerary: toItinerary(runnerUp.plan),
         laterByS: runnerUp.laterByS,
       },
     };
   }
+}
+
+/** Uses our own ref instead of the place's name, which is text from outside. */
+function describeChoice(conversation: Conversation, placeId: string) {
+  const ref = conversation.findRef(placeId);
+  if (!ref) throw new AppError('NOT_FOUND', 'That place is not one of the choices.');
+  return `I choose ${ref}.`;
 }
 
 type ArriveBy = NonNullable<TripProposal['arriveBy']>;

@@ -30,4 +30,11 @@ export type Trip = z.infer<typeof tripSchema>;
 export const tripListResponseSchema = z.object({ trips: z.array(tripSchema) });
 export type TripListResponse = z.infer<typeof tripListResponseSchema>;
 
+/** Names a plan the server already made. Places and times are never taken from the browser. */
+export const saveTripRequestSchema = z.strictObject({
+  conversationId: z.uuid(),
+  planId: z.uuid(),
+});
+export type SaveTripRequest = z.infer<typeof saveTripRequestSchema>;
+
 export const tripParamsSchema = z.strictObject({ tripId: z.uuid() });

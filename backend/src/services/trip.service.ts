@@ -5,7 +5,7 @@ import { AppError } from '../utils/app-error.js';
 
 type TripRow = Awaited<ReturnType<typeof tripModel.listByUser>>[number];
 
-const toTrip = (row: TripRow): Trip => ({
+export const toTrip = (row: TripRow): Trip => ({
   id: row.id,
   status: row.status,
   arriveBy: row.arriveBy?.toISOString() ?? null,

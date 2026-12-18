@@ -13,11 +13,10 @@ and never from the model.
 | Area | State |
 | --- | --- |
 | Anonymous sessions, location permission with typed fallback, place search, map display | Built |
-| Viewing and deleting trip history | Built, but the app does not save trips yet |
-| Multi-stop driving routes and travel times | Built in the API, not on screen yet |
-| Choosing places and stop order under must/prefer constraints | Built in the API, not on screen yet |
-| Planning from a sentence, with follow-up questions and changes | Built in the API, not on screen yet |
-| Confirming and saving a trip | Next |
+| Planning from a sentence, with follow-up questions and changes | Built |
+| Multi-stop routes, must/prefer limits, and alternatives when not everything fits | Built |
+| Choosing places by hand when the AI is slow or unavailable | Built |
+| Confirming, saving, viewing and deleting trips | Built |
 | Live location, rerouting, AI evaluation suite, prompt-injection tests | Planned |
 
 Automated tests use simulated data only, and never call a paid service.

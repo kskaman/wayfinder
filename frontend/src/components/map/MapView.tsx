@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { env } from '../../config/env';
 import { useAppConfig } from '../../hooks/useAppConfig';
 import { GoogleMap } from './GoogleMap';
-import type { MapPoint } from './map-config';
+import type { MapContent } from './map-config';
 import { MapMessage } from './MapMessage';
 
 // Loaded only when TomTom is in use, because its map library is large.
@@ -15,7 +15,7 @@ const MissingKey = ({ variable }: { variable: string }) => (
 );
 
 /** Draws the map that belongs to the provider the API is using. */
-function ProviderMap({ points }: { points: MapPoint[] }) {
+function ProviderMap(content: MapContent) {
   const config = useAppConfig();
   if (config.isPending) return null;
   if (config.isError) {
@@ -25,21 +25,21 @@ function ProviderMap({ points }: { points: MapPoint[] }) {
   if (config.data.mapsProvider === 'tomtom') {
     return env.tomtomBrowserKey ? (
       <Suspense fallback={null}>
-        <TomTomMap apiKey={env.tomtomBrowserKey} points={points} />
+        <TomTomMap apiKey={env.tomtomBrowserKey} {...content} />
       </Suspense>
     ) : (
       <MissingKey variable="VITE_TOMTOM_BROWSER_KEY" />
     );
   }
   return env.googleMapsBrowserKey ? (
-    <GoogleMap apiKey={env.googleMapsBrowserKey} points={points} />
+    <GoogleMap apiKey={env.googleMapsBrowserKey} {...content} />
   ) : (
     <MissingKey variable="VITE_GOOGLE_MAPS_BROWSER_KEY" />
   );
 }
 
-export const MapView = ({ points }: { points: MapPoint[] }) => (
+export const MapView = (content: MapContent) => (
   <section aria-label="Map" className="h-full">
-    <ProviderMap points={points} />
+    <ProviderMap {...content} />
   </section>
 );

@@ -30,4 +30,6 @@ export const MAX_PLACE_RESULTS = 5;
 export const PLACE_SEARCH_RADIUS_M = 30_000;
 /** Providers charge for every from/to pair, so this caps what one plan can cost. */
 export const MAX_TRAVEL_TIME_PAIRS = 25;
+/** Google's limit for keeping coordinates. Used for every provider. */
+export const COORDINATES_TTL_MS = 30 * DAY_MS;
 export const MAX_TRIPS_LISTED = 50;

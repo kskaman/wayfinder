@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 const TONES = {
   notice: 'bg-notice-bg text-notice',
+  success: 'bg-canvas text-sign-dark',
   danger: 'bg-danger-bg text-danger',
 };
 

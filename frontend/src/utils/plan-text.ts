@@ -1,0 +1,68 @@
+import type { Itinerary, PlanCheck, PlanResponse } from '@wayfinder/shared';
+import { formatDuration } from './format';
+
+/** All wording about a plan is written here from checked facts. None of it comes from the AI. */
+
+const joinNames = (names: string[]) => new Intl.ListFormat('en').format(names);
+
+type BrokenLimit = PlanCheck & { constraint: Exclude<PlanCheck['constraint'], 'visit'> };
+
+function describeLimit({ constraint, stopLabel = '', overByS = 0 }: BrokenLimit): string {
+  switch (constraint) {
+    case 'order':
+      return `Visits ${stopLabel} in a different order`;
+    case 'arrive_by':
+      return `Arrives ${formatDuration(overByS)} late`;
+    case 'max_detour':
+      return `Detour is ${formatDuration(overByS)} longer than you wanted`;
+    case 'accessible_parking':
+      return `No accessible parking at ${stopLabel}`;
+    case 'opening_hours':
+      return `${stopLabel} is listed as closed at that time`;
+  }
+}
+
+/** What this plan does not give the user, needs before wishes. */
+export function listBroken({ checks }: Itinerary) {
+  const broken = checks
+    .filter((check) => check.status === 'not_met')
+    .sort((a, b) => Number(b.strength === 'must') - Number(a.strength === 'must'));
+  const skipped = broken
+    .filter((check) => check.constraint === 'visit')
+    .map((check) => check.stopLabel ?? '');
+  return [
+    ...(skipped.length ? [`Leaves out ${joinNames(skipped)}`] : []),
+    ...broken.filter((check): check is BrokenLimit => check.constraint !== 'visit').map(describeLimit),
+  ];
+}
+
+/** Things the maps provider has no data for, so the user can check them. */
+export function listUnconfirmed({ checks }: Itinerary) {
+  const stopsWith = (constraint: PlanCheck['constraint']) =>
+    checks
+      .filter((check) => check.constraint === constraint && check.status === 'not_confirmed')
+      .map((check) => check.stopLabel ?? 'the trip');
+  const parking = stopsWith('accessible_parking');
+  const hours = stopsWith('opening_hours');
+  return [
+    ...(parking.length ? [`Accessible parking: ${joinNames(parking)}`] : []),
+    ...(hours.length ? [`Opening hours: ${joinNames(hours)}`] : []),
+  ];
+}
+
+export function explainChoice(plan: Extract<PlanResponse, { outcome: 'planned' }>) {
+  const { runnerUp, options, optionsCompared } = plan;
+  if (!runnerUp) return null;
+  const chosen = new Set(options[0].itinerary.stops.map((stop) => stop.place.placeId));
+  const others = runnerUp.itinerary.stops
+    .filter((stop) => !chosen.has(stop.place.placeId))
+    .map((stop) => stop.place.name);
+  const alternative = others.length ? `using ${joinNames(others)}` : 'another order or fewer stops';
+  const comparison =
+    runnerUp.laterByS >= 60
+      ? `would arrive ${formatDuration(runnerUp.laterByS)} later`
+      : runnerUp.laterByS > -60
+        ? 'would arrive at about the same time'
+        : 'would arrive sooner but meet fewer of your wishes';
+  return `Best of ${optionsCompared} options. The next best, ${alternative}, ${comparison}.`;
+}

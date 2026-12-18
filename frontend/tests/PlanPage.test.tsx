@@ -30,7 +30,7 @@ it('offers a typed starting place when location access is denied', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: 'Use my current location' }));
 
-  expect(screen.getByRole('status').textContent).toContain('Location access is blocked');
+  expect(screen.getByText(/Location access is blocked/)).toBeTruthy();
   expect(screen.getByRole('textbox', { name: 'Starting place' })).toBeTruthy();
 });
 

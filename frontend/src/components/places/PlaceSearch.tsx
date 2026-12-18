@@ -9,7 +9,8 @@ type PlaceSearchProps = {
   label: string;
   placeholder: string;
   near?: Coordinates;
-  onSelect: (place: Place, source: DataSource) => void;
+  /** `query` is what the user typed to find the place. */
+  onSelect: (place: Place, source: DataSource, query: string) => void;
 };
 
 const parkingText = (parking: Place['wheelchairAccessibleParking']) =>
@@ -66,7 +67,7 @@ export function PlaceSearch({ label, placeholder, near, onSelect }: PlaceSearchP
               <li key={place.placeId}>
                 <button
                   type="button"
-                  onClick={() => onSelect(place, search.data.source)}
+                  onClick={() => onSelect(place, search.data.source, search.variables)}
                   className="w-full px-3 py-2.5 text-left -outline-offset-2! hover:bg-canvas"
                 >
                   <span className="block font-semibold">{place.name}</span>

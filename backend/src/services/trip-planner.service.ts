@@ -6,10 +6,10 @@ import {
   optimize,
   ORIGIN,
   type Candidate,
-  type Optimized,
   type Plan,
   type PlannedStop,
   type Problem,
+  type RunnerUp,
   type Strength,
   type TravelTimes,
   type Waypoint,
@@ -25,10 +25,14 @@ export type PlanRequest = Pick<Problem, 'order' | 'maxDetour'> & {
   arriveBy?: { time: Date; strength: Strength };
 };
 
-type Planned = Extract<Optimized, { outcome: 'planned' }>;
-type Conflict = Extract<Optimized, { outcome: 'conflict' }>;
-/** A finished plan has a real route with current traffic. Alternatives are estimates. */
-export type PlanResult = (Planned & { route: Route }) | Conflict;
+/** A plan with its real route. Its times and checks include current traffic. */
+export type RoutedPlan = { plan: Plan; route: Route };
+
+export type PlanResult = { optionsCompared: number } & (
+  | { outcome: 'planned'; option: RoutedPlan; runnerUp: RunnerUp | null }
+  /** Every option breaks at least one "must". */
+  | { outcome: 'conflict'; options: RoutedPlan[] }
+);
 
 /** The grid is (origin + places) by (places + destination), so one place adds a row and a column. */
 const MAX_PLACES = Math.floor(Math.sqrt(MAX_TRAVEL_TIME_PAIRS)) - 1;
@@ -57,26 +61,37 @@ export class TripPlannerService {
       [...places, destination.place].map((place) => [place.placeId, place.location]),
     );
 
-    let slowdown = 1;
-    let inTraffic: Plan | undefined;
-    let optionsCompared = 0;
-    for (let attempt = 0; attempt < MAX_ROUTE_ATTEMPTS; attempt++) {
-      const travel = slowDown(typical, slowdown);
-      const result = optimize(problem, travel);
-      if (result.outcome === 'unreachable') throw noRoute();
-      if (result.outcome === 'conflict') return result;
-      optionsCompared = result.optionsCompared;
-
+    const addRoute = async (plan: Plan): Promise<RoutedPlan & { slowdown: number }> => {
       const route = await this.directions.computeRoute([
         origin,
-        ...result.plan.stops.map((stop) => locations.get(stop.placeId)!),
+        ...plan.stops.map((stop) => locations.get(stop.placeId)!),
       ]);
-      slowdown *= route.durationS / Math.max(1, result.plan.drivingS);
-      inTraffic = recheck(problem, result.plan, route.legs, slowDown(typical, slowdown));
-      if (brokenMusts(inTraffic).length === 0) return { ...result, plan: inTraffic, route };
+      const slowdown = route.durationS / Math.max(1, typicalDrivingS(plan, typical));
+      const inTraffic = recheck(problem, plan, route.legs, slowDown(typical, slowdown));
+      return { plan: inTraffic, route, slowdown };
+    };
+
+    let slowdown = 1;
+    let optionsCompared = 0;
+    let option: RoutedPlan | undefined;
+    for (let attempt = 0; attempt < MAX_ROUTE_ATTEMPTS; attempt++) {
+      const result = optimize(problem, slowDown(typical, slowdown));
+      if (result.outcome === 'unreachable') throw noRoute();
+      optionsCompared = result.optionsCompared;
+
+      if (result.outcome === 'conflict') {
+        const options = await Promise.all(result.alternatives.map(addRoute));
+        return { outcome: 'conflict', options, optionsCompared };
+      }
+      const routed = await addRoute(result.plan);
+      option = routed;
+      if (brokenMusts(routed.plan).length === 0) {
+        return { outcome: 'planned', option, runnerUp: result.runnerUp, optionsCompared };
+      }
+      slowdown = routed.slowdown;
     }
     // Still over a limit, so show the last plan with its real times instead of hiding it.
-    return { outcome: 'conflict', alternatives: [inTraffic!], optionsCompared };
+    return { outcome: 'conflict', options: [option!], optionsCompared };
   }
 
   private async getTravelTimes(
@@ -93,6 +108,13 @@ export class TripPlannerService {
     const columns = new Map(targets.map((place, i) => [place.placeId, i]));
     return (from, to) => grid[rows.get(from)!]![columns.get(to)!]!;
   }
+}
+
+function typicalDrivingS(plan: Plan, typical: TravelTimes) {
+  const placeIds = [ORIGIN, ...plan.stops.map((stop) => stop.placeId)];
+  return placeIds
+    .slice(1)
+    .reduce((total, placeId, i) => total + typical(placeIds[i]!, placeId)!.durationS, 0);
 }
 
 const slowDown =

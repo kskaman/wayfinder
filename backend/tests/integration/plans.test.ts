@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { db, pool } from '../../src/db/client.js';
-import { evaluationEvents, users } from '../../src/db/schema.js';
+import { evaluationEvents, trips, tripStops, users } from '../../src/db/schema.js';
 import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
 import { toDeadline } from '../../src/services/plan.service.js';
 import { ask, geocode, propose, ScriptedAi, search, stop } from '../helpers/scripted-ai.js';
@@ -29,7 +29,7 @@ async function setUp(steps: ConstructorParameters<typeof ScriptedAi>[0] | null) 
     /** Also checks that the response has the shape promised to the frontend. */
     const plan = async (message: string, conversationId?: string): Promise<PlanResponse> =>
       planResponseSchema.parse((await send(message, { conversationId }).expect(200)).body);
-    return { send, plan };
+    return { agent, send, plan };
   };
   return { ai, signIn, ...(await signIn()) };
 }
@@ -53,14 +53,14 @@ describe('planning by text', () => {
     const body = await plan('Mall, stop for gas, in an hour');
     if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
 
-    const [gas, mall] = body.itinerary.stops;
+    const [gas, mall] = body.options[0].itinerary.stops;
     expect(gas).toMatchObject({ label: 'gas', visitAssumed: true });
     expect(gas!.place.name).toBe('Sample Fuel Stop');
     expect(Date.parse(gas!.leaveAt) - Date.parse(gas!.arriveAt)).toBe(10 * 60_000);
     expect(mall!.place.name).toBe('Sample Mall North');
     expect(body).toMatchObject({ source: 'simulated', cannotVerify: ['quiet'] });
-    expect(body.route.legs).toHaveLength(2);
-    expect(body.itinerary.checks).toContainEqual({
+    expect(body.options[0].route.legs).toHaveLength(2);
+    expect(body.options[0].itinerary.checks).toContainEqual({
       constraint: 'opening_hours',
       strength: 'must',
       status: 'not_confirmed',
@@ -75,8 +75,8 @@ describe('planning by text', () => {
     ]);
     const body = await plan('Gas, then the mall in 10 minutes');
     if (body.outcome !== 'conflict') throw new Error(`Got ${body.outcome}`);
-    const broken = body.alternatives.map((option) =>
-      option.checks.filter((check) => check.status === 'not_met').map((c) => c.constraint),
+    const broken = body.options.map(({ itinerary }) =>
+      itinerary.checks.filter((check) => check.status === 'not_met').map((c) => c.constraint),
     );
     expect(broken).toEqual([['arrive_by'], ['visit']]);
   });
@@ -93,7 +93,7 @@ describe('planning by text', () => {
 
     const answer = await plan('the south one', question.conversationId);
     if (answer.outcome !== 'planned') throw new Error(`Got ${answer.outcome}`);
-    expect(answer.itinerary.stops[0]!.place.name).toBe('Sample Mall South');
+    expect(answer.options[0].itinerary.stops[0]!.place.name).toBe('Sample Mall South');
     expect(JSON.stringify(ai!.requests[2]!.messages[0])).toContain('Which mall?');
   });
 
@@ -125,6 +125,108 @@ describe('planning by text', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('choosing one of the offered places', () => {
+  it("passes on a reference, never the place's own text", async () => {
+    const { ai, agent, plan } = await setUp([
+      [geocode('the mall')],
+      [ask('Which mall?', ['p1', 'p2'])],
+      [propose('p2')],
+    ]);
+    const question = await plan('Take me to the mall');
+    if (question.outcome !== 'question') throw new Error(`Got ${question.outcome}`);
+    const choose = (chosenPlaceId: string) =>
+      agent.post('/api/v1/plans').send({
+        start,
+        timeZone: 'UTC',
+        conversationId: question.conversationId,
+        chosenPlaceId,
+      });
+
+    await choose('not-offered').expect(404);
+    await choose(question.options[1]!.placeId).expect(200);
+    const sent = JSON.stringify(ai!.requests[2]!.messages[0]);
+    expect(sent.split('<driver>')[1]).toContain('I choose p2.');
+  });
+});
+
+describe('planning by hand', () => {
+  it('uses the same planner without the AI', async () => {
+    const { agent } = await setUp(null);
+    const find = async (query: string) =>
+      (await agent.post('/api/v1/places/search').send({ query })).body.places[0];
+    const body = {
+      start,
+      destination: { label: 'mall', place: await find('mall') },
+      stops: [{ label: 'fuel', place: await find('fuel') }],
+    };
+    const response = await agent.post('/api/v1/plans/manual').send(body).expect(200);
+    const plan = planResponseSchema.parse(response.body);
+    if (plan.outcome !== 'planned') throw new Error(`Got ${plan.outcome}`);
+    expect(plan.options[0].itinerary.stops.map((s) => s.label)).toEqual(['fuel', 'mall']);
+  });
+});
+
+describe('saving a trip', () => {
+  async function planTrip() {
+    const context = await setUp([
+      [geocode('the mall'), search('gas')],
+      [propose('p1', { stops: [stop('gas', ['p3'])], ...inMinutes(60) })],
+      [propose('p2')],
+    ]);
+    const body = await context.plan('Mall with a gas stop');
+    if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
+    const save = (extra: object = {}) =>
+      context.agent
+        .post('/api/v1/trips')
+        .send({ conversationId: body.conversationId, planId: body.options[0].planId, ...extra });
+    return { ...context, body, save };
+  }
+
+  it('saves nothing until the user confirms', async () => {
+    const { save } = await planTrip();
+    expect(await db.select().from(trips)).toHaveLength(0);
+    const { body: trip } = await save().expect(201);
+    expect(trip).toMatchObject({ status: 'confirmed', arriveBy: expect.any(String) });
+    expect(trip.stops.map((s: { label: string }) => s.label)).toEqual(['Start', 'gas', 'mall']);
+  });
+
+  it('saves one trip however often, or at once, it is confirmed', async () => {
+    const { save } = await planTrip();
+    const responses = await Promise.all([save(), save(), save()]);
+    responses.push(await save());
+    expect(new Set(responses.map(({ status, body }) => `${status} ${body.id}`)).size).toBe(1);
+    expect(await db.select().from(trips)).toHaveLength(1);
+    expect(await db.select().from(tripStops)).toHaveLength(3);
+  });
+
+  it('does not store where the user was, or any provider names', async () => {
+    const { save } = await planTrip();
+    await save();
+    const stops = await db.select().from(tripStops);
+    expect(stops.find((s) => s.kind === 'origin')).toMatchObject({ lat: null, lng: null });
+    expect(stops.find((s) => s.kind === 'destination')!.coordinatesExpireAt).toBeInstanceOf(Date);
+    expect(JSON.stringify(stops)).not.toContain('Sample');
+  });
+
+  it('refuses an outdated plan, an unknown one and extra fields', async () => {
+    const { body, plan, save } = await planTrip();
+    await save({ planId: crypto.randomUUID() }).expect(404);
+    await save({ stops: [] }).expect(400);
+    await plan('The south mall instead', body.conversationId);
+    await save().expect(404);
+  });
+
+  it("does not save or show another user's plan", async () => {
+    const { signIn, body, save } = await planTrip();
+    await save().expect(201);
+    const other = await signIn();
+    await other.agent
+      .post('/api/v1/trips')
+      .send({ conversationId: body.conversationId, planId: body.options[0].planId })
+      .expect(404);
   });
 });
 

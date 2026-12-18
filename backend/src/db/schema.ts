@@ -59,6 +59,8 @@ export const trips = pgTable(
     userId: userId(),
     status: tripStatus('status').notNull().default('draft'),
     arriveBy: timestamp('arrive_by', { withTimezone: true }),
+    /** The plan this came from. Unique, so confirming a plan twice saves one trip. */
+    planId: uuid('plan_id').unique(),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true })
       .notNull()

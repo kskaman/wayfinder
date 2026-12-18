@@ -29,4 +29,4 @@ export const apiRoutes = ({ places, directions, plans, mapsProvider }: ApiDepend
     .use('/places', placeRoutes(places))
     .use('/directions', directionsRoutes(directions))
     .use('/plans', planRoutes(plans))
-    .use('/trips', tripRoutes());
+    .use('/trips', tripRoutes(plans));

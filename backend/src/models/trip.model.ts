@@ -23,6 +23,38 @@ export const tripModel = {
     return rows.map((trip) => ({ ...trip, stops: stops.filter((s) => s.tripId === trip.id) }));
   },
 
+  async findByPlan(userId: string, planId: string) {
+    const [trip] = await db
+      .select()
+      .from(trips)
+      .where(and(eq(trips.planId, planId), eq(trips.userId, userId)));
+    if (!trip) return undefined;
+    const stops = await db
+      .select()
+      .from(tripStops)
+      .where(eq(tripStops.tripId, trip.id))
+      .orderBy(asc(tripStops.position));
+    return { ...trip, stops };
+  },
+
+  /** If two requests race to save one plan, both get the trip that was saved first. */
+  async create(
+    userId: string,
+    { planId, arriveBy }: { planId: string; arriveBy: Date | null },
+    stops: Omit<typeof tripStops.$inferInsert, 'tripId'>[],
+  ) {
+    await db.transaction(async (tx) => {
+      const [trip] = await tx
+        .insert(trips)
+        .values({ userId, planId, arriveBy, status: 'confirmed' })
+        .onConflictDoNothing({ target: trips.planId })
+        .returning();
+      if (!trip) return;
+      await tx.insert(tripStops).values(stops.map((stop) => ({ ...stop, tripId: trip.id })));
+    });
+    return (await tripModel.findByPlan(userId, planId))!;
+  },
+
   async deleteOne(userId: string, tripId: string) {
     const deleted = await db
       .delete(trips)

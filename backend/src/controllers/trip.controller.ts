@@ -1,7 +1,16 @@
-import { tripParamsSchema, type TripListResponse } from '@wayfinder/shared';
+import { saveTripRequestSchema, tripParamsSchema, type TripListResponse } from '@wayfinder/shared';
 import type { RequestHandler } from 'express';
+import type { PlanService } from '../services/plan.service.js';
 import { tripService } from '../services/trip.service.js';
 import { validate } from '../utils/validate.js';
+
+/** The only place a trip is saved, and only the user's own click gets here. */
+export const createSaveTrip =
+  (plans: PlanService): RequestHandler =>
+  async (req, res) => {
+    const body = validate(saveTripRequestSchema, req, 'body');
+    res.status(201).json(await plans.confirm(res.locals.userId, body));
+  };
 
 export const listTrips: RequestHandler = async (_req, res) => {
   res.json({ trips: await tripService.list(res.locals.userId) } satisfies TripListResponse);

@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import type { Coordinates, Place } from '@wayfinder/shared';
+import type { Coordinates, Place, PlanOption } from '@wayfinder/shared';
 import { CONVERSATION_TTL_MS, MAX_CONVERSATIONS } from '../config/constants.js';
 import type { TripProposal } from './tools.js';
+
+/** The latest options. Only these can be confirmed, so an outdated plan is never saved. */
+type Offer = { options: PlanOption[]; arriveBy: Date | null };
 
 /**
  * What the app remembers between messages. It stays in memory only, because it holds the
@@ -12,6 +15,7 @@ export class Conversation {
   readonly createdAt = Date.now();
   readonly turns: { driver: string; app: string }[] = [];
   trip: TripProposal | null = null;
+  offer: Offer | null = null;
 
   private readonly places = new Map<string, Place>();
   private readonly refs = new Map<string, string>();
@@ -31,6 +35,10 @@ export class Conversation {
 
   find(ref: string): Place | undefined {
     return this.places.get(ref);
+  }
+
+  findRef(placeId: string): string | undefined {
+    return this.refs.get(placeId);
   }
 
   knownPlaces(): [ref: string, place: Place][] {
