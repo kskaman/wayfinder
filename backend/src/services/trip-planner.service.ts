@@ -1,0 +1,125 @@
+import type { Coordinates, Place, Route, RouteLeg } from '@wayfinder/shared';
+import { MAX_TRAVEL_TIME_PAIRS } from '../config/constants.js';
+import {
+  brokenMusts,
+  evaluate,
+  optimize,
+  ORIGIN,
+  type Optimized,
+  type Plan,
+  type PlannedStop,
+  type Problem,
+  type Strength,
+  type TravelTimes,
+  type Waypoint,
+} from '../planning/optimizer.js';
+import { shortlist } from '../planning/shortlist.js';
+import { noRoute, type DirectionsService } from './directions.service.js';
+
+export type PlanRequest = Pick<Problem, 'order' | 'maxDetour'> & {
+  origin: Coordinates;
+  departAt: Date;
+  waypoints: (Omit<Waypoint, 'candidates'> & { candidates: Place[] })[];
+  destination: PlannedStop & { place: Place };
+  arriveBy?: { time: Date; strength: Strength };
+};
+
+type Planned = Extract<Optimized, { outcome: 'planned' }>;
+type Conflict = Extract<Optimized, { outcome: 'conflict' }>;
+/** A finished plan has a real route with current traffic. Alternatives are estimates. */
+export type PlanResult = (Planned & { route: Route }) | Conflict;
+
+/** The grid is (origin + places) by (places + destination), so one place adds a row and a column. */
+const MAX_PLACES = Math.floor(Math.sqrt(MAX_TRAVEL_TIME_PAIRS)) - 1;
+const MAX_ROUTE_ATTEMPTS = 2;
+
+export class TripPlannerService {
+  constructor(private readonly directions: DirectionsService) {}
+
+  /**
+   * Plans with typical travel times, then checks the winner against current traffic. If
+   * traffic breaks a "must", it plans once more with every time slowed down to match.
+   */
+  async plan(request: PlanRequest): Promise<PlanResult> {
+    const { origin, destination } = request;
+    const waypoints = shortlist(
+      request.waypoints,
+      origin,
+      destination.place.location,
+      MAX_PLACES,
+    );
+    const places = waypoints.flatMap((waypoint) => waypoint.candidates);
+    const typical = await this.getTravelTimes(origin, places, destination.place);
+    const problem = toProblem({ ...request, waypoints });
+    const locations = new Map(
+      [...places, destination.place].map((place) => [place.placeId, place.location]),
+    );
+
+    let slowdown = 1;
+    let inTraffic: Plan | undefined;
+    let optionsCompared = 0;
+    for (let attempt = 0; attempt < MAX_ROUTE_ATTEMPTS; attempt++) {
+      const travel = slowDown(typical, slowdown);
+      const result = optimize(problem, travel);
+      if (result.outcome === 'unreachable') throw noRoute();
+      if (result.outcome === 'conflict') return result;
+      optionsCompared = result.optionsCompared;
+
+      const route = await this.directions.computeRoute([
+        origin,
+        ...result.plan.stops.map((stop) => locations.get(stop.placeId)!),
+      ]);
+      slowdown *= route.durationS / Math.max(1, result.plan.drivingS);
+      inTraffic = recheck(problem, result.plan, route.legs, slowDown(typical, slowdown));
+      if (brokenMusts(inTraffic).length === 0) return { ...result, plan: inTraffic, route };
+    }
+    // Still over a limit, so show the last plan with its real times instead of hiding it.
+    return { outcome: 'conflict', alternatives: [inTraffic!], optionsCompared };
+  }
+
+  private async getTravelTimes(
+    origin: Coordinates,
+    places: Place[],
+    destination: Place,
+  ): Promise<TravelTimes> {
+    const targets = [...places, destination];
+    const grid = await this.directions.computeTravelTimes(
+      [origin, ...places.map((place) => place.location)],
+      targets.map((place) => place.location),
+    );
+    const rows = new Map([ORIGIN, ...places.map((place) => place.placeId)].map((id, i) => [id, i]));
+    const columns = new Map(targets.map((place, i) => [place.placeId, i]));
+    return (from, to) => grid[rows.get(from)!]![columns.get(to)!]!;
+  }
+}
+
+const slowDown =
+  (travel: TravelTimes, factor: number): TravelTimes =>
+  (from, to) => {
+    const leg = travel(from, to);
+    return leg && { ...leg, durationS: Math.round(leg.durationS * factor) };
+  };
+
+function toProblem({ waypoints, destination, arriveBy, departAt, order, maxDetour }: PlanRequest) {
+  const { place, ...stop } = destination;
+  const problem: Problem = { waypoints, destination: { ...stop, candidate: place }, order, maxDetour };
+  if (arriveBy) {
+    const seconds = Math.floor((arriveBy.time.getTime() - departAt.getTime()) / 1000);
+    problem.arriveWithin = { seconds, strength: arriveBy.strength };
+  }
+  return problem;
+}
+
+/** The same stops in the same order, with the travel times of a real route. */
+function recheck(problem: Problem, plan: Plan, legs: RouteLeg[], travel: TravelTimes): Plan {
+  const visits = plan.stops.slice(0, -1).map(({ stopId, placeId }) => {
+    const { candidates, visitS } = problem.waypoints.find((waypoint) => waypoint.id === stopId)!;
+    return {
+      stopId,
+      visitS,
+      candidate: candidates.find((candidate) => candidate.placeId === placeId)!,
+    };
+  });
+  const direct = travel(ORIGIN, problem.destination.candidate.placeId) as RouteLeg;
+  return evaluate(problem, visits, legs, direct.durationS);
+}

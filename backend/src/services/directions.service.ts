@@ -4,6 +4,7 @@ import type {
   DirectionsResponse,
   RequirementStatus,
   Route,
+  RouteLeg,
 } from '@wayfinder/shared';
 import type { MapsProvider } from '../providers/maps/index.js';
 import { AppError } from '../utils/app-error.js';
@@ -25,16 +26,21 @@ export class DirectionsService {
     };
   }
 
-  private async computeRoute(points: Coordinates[]): Promise<Route> {
-    let route: Route | null;
-    try {
-      route = await this.maps.computeRoute(points);
-    } catch (cause) {
-      throw new AppError('MAPS_UNAVAILABLE', 'Routes are unavailable right now.', { cause });
-    }
-    if (!route) throw new AppError('NO_ROUTE', 'No driving route connects these places.');
+  async computeRoute(points: Coordinates[]): Promise<Route> {
+    const route = await this.maps.computeRoute(points).catch(reportOutage);
+    if (!route) throw noRoute();
     return route;
   }
+
+  computeTravelTimes(from: Coordinates[], to: Coordinates[]): Promise<(RouteLeg | null)[][]> {
+    return this.maps.computeTravelTimes(from, to).catch(reportOutage);
+  }
+}
+
+export const noRoute = () => new AppError('NO_ROUTE', 'No driving route connects these places.');
+
+function reportOutage(cause: unknown): never {
+  throw new AppError('MAPS_UNAVAILABLE', 'Routes are unavailable right now.', { cause });
 }
 
 /** Missing data is reported as missing. It never counts as a yes or a no. */

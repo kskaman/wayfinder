@@ -1,0 +1,112 @@
+import type { Coordinates, Place, RouteLeg } from '@wayfinder/shared';
+import { expect, it, vi } from 'vitest';
+import { MAX_TRAVEL_TIME_PAIRS } from '../../src/config/constants.js';
+import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
+import { DirectionsService } from '../../src/services/directions.service.js';
+import { TripPlannerService, type PlanRequest } from '../../src/services/trip-planner.service.js';
+
+const departAt = new Date('2026-12-18T20:00:00Z');
+const minutesLater = (minutes: number) => new Date(departAt.getTime() + minutes * 60_000);
+
+const place = (placeId: string, lng: number, parking: boolean | null = null): Place => ({
+  placeId,
+  name: placeId,
+  address: '',
+  location: { lat: 47.56, lng },
+  wheelchairAccessibleParking: parking,
+});
+
+const request = (extra: Partial<PlanRequest> = {}): PlanRequest => ({
+  origin: { lat: 47.56, lng: -52.7 },
+  departAt,
+  waypoints: [
+    { id: 'fuel', strength: 'must', visitS: 600, candidates: [place('fuel', -52.75)] },
+  ],
+  destination: { id: 'end', place: place('mall', -52.8) },
+  order: [],
+  ...extra,
+});
+
+/** Simulated maps whose live routes are slower than its typical travel times. */
+class SlowTrafficMaps extends SimulatedMapsProvider {
+  constructor(private readonly factor: number) {
+    super();
+  }
+  override async computeRoute(points: Coordinates[]) {
+    const route = (await super.computeRoute(points))!;
+    const slower = (leg: RouteLeg) => ({ ...leg, durationS: leg.durationS * this.factor });
+    return { ...route, ...slower(route), legs: route.legs.map(slower) };
+  }
+}
+
+const plan = (maps: SimulatedMapsProvider, body: PlanRequest) =>
+  new TripPlannerService(new DirectionsService(maps)).plan(body);
+
+it('returns a real route for the chosen plan', async () => {
+  const result = await plan(new SimulatedMapsProvider(), request());
+  if (result.outcome !== 'planned') throw new Error('Expected a plan');
+  expect(result.plan.stops.map((stop) => stop.placeId)).toEqual(['fuel', 'mall']);
+  expect(result.plan.drivingS).toBe(result.route.durationS);
+  expect(result.plan.arriveS).toBe(result.route.durationS + 600);
+});
+
+it('notices when live traffic breaks a deadline that typical times would meet', async () => {
+  // About 15 minutes of typical driving plus a 10 minute stop.
+  const body = request({ arriveBy: { time: minutesLater(30), strength: 'must' } });
+  expect((await plan(new SimulatedMapsProvider(), body)).outcome).toBe('planned');
+
+  const result = await plan(new SlowTrafficMaps(2), body);
+  if (result.outcome !== 'conflict') throw new Error('Expected a conflict');
+  expect(result.alternatives[0]!.arriveS).toBeGreaterThan(30 * 60);
+});
+
+it('drops an optional stop when live traffic makes the deadline tight', async () => {
+  const body = request({ arriveBy: { time: minutesLater(32), strength: 'must' } });
+  body.waypoints[0]!.strength = 'prefer';
+  const result = await plan(new SlowTrafficMaps(2), body);
+  if (result.outcome !== 'planned') throw new Error('Expected a plan');
+  expect(result.plan.stops.map((stop) => stop.placeId)).toEqual(['mall']);
+  expect(result.route.legs).toHaveLength(1);
+});
+
+it('stays inside the travel-time budget and keeps a place for every stop', async () => {
+  const maps = new SimulatedMapsProvider();
+  const travelTimes = vi.spyOn(maps, 'computeTravelTimes');
+  const waypoints = ['a', 'b', 'c'].map((id) => ({
+    id,
+    strength: 'must' as const,
+    visitS: 60,
+    candidates: [1, 2, 3, 4, 5].map((n) => place(`${id}${n}`, -52.7 - n / 100)),
+  }));
+
+  const result = await plan(maps, request({ waypoints }));
+  const [from, to] = travelTimes.mock.calls[0]!;
+  expect(from.length * to.length).toBeLessThanOrEqual(MAX_TRAVEL_TIME_PAIRS);
+  if (result.outcome !== 'planned') throw new Error('Expected a plan');
+  expect(result.plan.stops).toHaveLength(4);
+});
+
+it('does not waste the shortlist on places that cannot be used', async () => {
+  const candidates = [1, 2, 3, 4].map((n) => place(`no${n}`, -52.75, false));
+  const fuel = {
+    id: 'fuel',
+    strength: 'must' as const,
+    visitS: 60,
+    accessibleParking: 'must' as const,
+    candidates: [...candidates, place('yes', -52.6, true)],
+  };
+  const result = await plan(new SimulatedMapsProvider(), request({ waypoints: [fuel] }));
+  if (result.outcome !== 'planned') throw new Error('Expected a plan');
+  expect(result.plan.stops[0]!.placeId).toBe('yes');
+});
+
+it('reports an impossible destination and an outage as different errors', async () => {
+  const overseas = request({ destination: { id: 'end', place: place('london', -0.12) } });
+  await expect(plan(new SimulatedMapsProvider(), overseas)).rejects.toMatchObject({
+    code: 'NO_ROUTE',
+  });
+
+  const down = new SimulatedMapsProvider();
+  down.computeTravelTimes = async () => Promise.reject(new Error('timeout'));
+  await expect(plan(down, request())).rejects.toMatchObject({ code: 'MAPS_UNAVAILABLE' });
+});

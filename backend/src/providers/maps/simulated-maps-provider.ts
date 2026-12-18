@@ -1,7 +1,8 @@
 import type { Coordinates, Place, PlaceSearchRequest, Route } from '@wayfinder/shared';
 import { MAX_PLACE_RESULTS } from '../../config/constants.js';
+import { straightLineM } from '../../utils/geo.js';
 import type { MapsProvider } from './maps-provider.js';
-import { straightLineM, toRoute } from './route-utils.js';
+import { toRoute } from './route-utils.js';
 
 type SimulatedPlace = { place: Place; tags: string[] };
 

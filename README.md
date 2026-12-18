@@ -15,7 +15,8 @@ and never from the model.
 | Anonymous sessions, location permission with typed fallback, place search, map display | Built |
 | Viewing and deleting trip history | Built, but the app does not save trips yet |
 | Multi-stop driving routes and travel times | Built in the API, not on screen yet |
-| Natural-language planning, constraint solving | Next |
+| Choosing places and stop order under must/prefer constraints | Built and tested, not connected to the app yet |
+| Natural-language planning | Next |
 | Live location, rerouting, AI evaluation suite, prompt-injection tests | Planned |
 
 Automated tests use simulated data only, and never call a paid service.
@@ -38,6 +39,7 @@ backend/src/
   routes/        URLs and the middleware each one uses
   controllers/   Read the request, call a service, send the response
   services/      Application logic
+  planning/      Trip optimizer: plain calculations, no network or AI
   models/        Database queries
   providers/     Adapters for outside services, such as Google Maps
   middleware/    Sessions, rate limits, logging, error handling
