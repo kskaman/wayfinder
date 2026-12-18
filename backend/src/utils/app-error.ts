@@ -7,6 +7,7 @@ const STATUS: Record<ErrorCode, number> = {
   NO_ROUTE: 422,
   RATE_LIMITED: 429,
   MAPS_UNAVAILABLE: 503,
+  AI_UNAVAILABLE: 503,
   INTERNAL_ERROR: 500,
 };
 

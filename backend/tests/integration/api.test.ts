@@ -23,7 +23,7 @@ const brokenMaps: MapsProvider = {
 let app: ReturnType<typeof createApp>;
 
 beforeEach(async () => {
-  app = createApp({ maps: new SimulatedMapsProvider() });
+  app = createApp({ maps: new SimulatedMapsProvider(), ai: null });
   await db.delete(users);
 });
 afterAll(() => pool.end());
@@ -96,7 +96,7 @@ describe('place search', () => {
   );
 
   it('hides provider errors from the user', async () => {
-    app = createApp({ maps: brokenMaps });
+    app = createApp({ maps: brokenMaps, ai: null });
     const { agent } = await signIn();
     const { body } = await agent
       .post('/api/v1/places/search')
@@ -168,7 +168,7 @@ describe('directions', () => {
   });
 
   it('hides provider errors from the user', async () => {
-    app = createApp({ maps: brokenMaps });
+    app = createApp({ maps: brokenMaps, ai: null });
     const { status, body } = await getDirections({ origin, stops: [fuel] });
     expect(status).toBe(503);
     expect(JSON.stringify(body)).not.toContain('internal provider detail');

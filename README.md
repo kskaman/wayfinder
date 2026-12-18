@@ -15,8 +15,9 @@ and never from the model.
 | Anonymous sessions, location permission with typed fallback, place search, map display | Built |
 | Viewing and deleting trip history | Built, but the app does not save trips yet |
 | Multi-stop driving routes and travel times | Built in the API, not on screen yet |
-| Choosing places and stop order under must/prefer constraints | Built and tested, not connected to the app yet |
-| Natural-language planning | Next |
+| Choosing places and stop order under must/prefer constraints | Built in the API, not on screen yet |
+| Planning from a sentence, with follow-up questions and changes | Built in the API, not on screen yet |
+| Confirming and saving a trip | Next |
 | Live location, rerouting, AI evaluation suite, prompt-injection tests | Planned |
 
 Automated tests use simulated data only, and never call a paid service.
@@ -29,7 +30,7 @@ Automated tests use simulated data only, and never call a paid service.
 | Backend | Node.js, Express, TypeScript, Zod |
 | Database | PostgreSQL, Drizzle ORM |
 | Maps | Google Maps Platform, with TomTom as a backup provider |
-| AI (next) | Claude API |
+| AI | Claude API |
 | Testing | Vitest, Supertest, Testing Library |
 
 ## Project structure
@@ -39,9 +40,10 @@ backend/src/
   routes/        URLs and the middleware each one uses
   controllers/   Read the request, call a service, send the response
   services/      Application logic
+  agent/         The AI's prompt, its allowed tools, and the loop that checks and runs them
   planning/      Trip optimizer: plain calculations, no network or AI
   models/        Database queries
-  providers/     Adapters for outside services, such as Google Maps
+  providers/     Adapters for outside services: maps and AI
   middleware/    Sessions, rate limits, logging, error handling
   db/            Table definitions and migrations runner
   config/        Environment variables and constants
@@ -93,6 +95,14 @@ has opening hours for some cities only. Anything missing is shown as not confirm
 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.
+
+### AI
+
+Put a Claude API key in `ANTHROPIC_API_KEY` to plan trips from a sentence. Without one, the rest of
+the app still works. `CLAUDE_MODEL` chooses the model. When the server starts, it makes one very
+small request so that the first plan is not slow.
+
+The model never receives coordinates, only place names and the user's message.
 
 ## Checks
 

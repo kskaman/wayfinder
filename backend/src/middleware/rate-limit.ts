@@ -1,5 +1,5 @@
 import { rateLimit } from 'express-rate-limit';
-import { API_RATE_LIMIT, MAPS_RATE_LIMIT } from '../config/constants.js';
+import { API_RATE_LIMIT, MAPS_RATE_LIMIT, PLAN_RATE_LIMIT } from '../config/constants.js';
 import { AppError } from '../utils/app-error.js';
 
 // Factories, so each app instance (and each test) starts with its own counters.
@@ -14,3 +14,4 @@ const createLimiter = (options: { windowMs: number; limit: number }) =>
 
 export const apiRateLimit = () => createLimiter(API_RATE_LIMIT);
 export const mapsRateLimit = () => createLimiter(MAPS_RATE_LIMIT);
+export const planRateLimit = () => createLimiter(PLAN_RATE_LIMIT);

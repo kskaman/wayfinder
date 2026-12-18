@@ -14,6 +14,7 @@ const envSchema = z
     MAPS_PROVIDER: z.enum(['simulated', 'google', 'tomtom']).default('simulated'),
     GOOGLE_MAPS_SERVER_KEY: z.string().optional(),
     TOMTOM_SERVER_KEY: z.string().optional(),
+    ANTHROPIC_API_KEY: z.string().optional(),
     CLAUDE_MODEL: z.string().min(1).default('claude-opus-5-5'),
   })
   .refine((env) => env.MAPS_PROVIDER !== 'google' || env.GOOGLE_MAPS_SERVER_KEY, {

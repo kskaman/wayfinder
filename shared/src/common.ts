@@ -17,6 +17,7 @@ export const errorCodeSchema = z.enum([
   'RATE_LIMITED',
   'NO_ROUTE',
   'MAPS_UNAVAILABLE',
+  'AI_UNAVAILABLE',
   'INTERNAL_ERROR',
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;

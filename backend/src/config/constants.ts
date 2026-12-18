@@ -1,4 +1,4 @@
-const MINUTE_MS = 60_000;
+export const MINUTE_MS = 60_000;
 export const DAY_MS = 24 * 60 * MINUTE_MS;
 
 export const SESSION_COOKIE = 'wayfinder_session';
@@ -7,6 +7,23 @@ export const SESSION_TTL_MS = 30 * DAY_MS;
 export const API_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 120 };
 /** Stricter, because every one of these requests can cost money at the maps provider. */
 export const MAPS_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 20 };
+
+export const PLAN_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 10 };
+
+/** For the whole AI turn, lookups included. After this the user chooses places by hand. */
+export const AI_TURN_TIMEOUT_MS = 10_000;
+export const MAX_AI_ROUNDS = 4;
+export const MAX_LOOKUPS_PER_TURN = 8;
+export const MAX_REMEMBERED_TURNS = 6;
+export const CONVERSATION_TTL_MS = 120 * MINUTE_MS;
+export const MAX_CONVERSATIONS = 1_000;
+
+/** US dollars per million tokens, from Anthropic's price list in December 2026. */
+export const AI_PRICES: Record<string, { input: number; output: number }> = {
+  'claude-opus-5-5': { input: 4, output: 20 },
+  'claude-sonnet-5-5': { input: 2, output: 10 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+};
 
 export const MAPS_TIMEOUT_MS = 5_000;
 export const MAX_PLACE_RESULTS = 5;
