@@ -1,16 +1,16 @@
 import { routeSchema, type Route, type RouteLeg } from '@wayfinder/shared';
 
-type RouteParts = Pick<Route, 'legs' | 'path' | 'trafficIncluded'> & { stopCount: number };
+type RouteParts = Pick<Route, 'legs' | 'path' | 'traffic'> & { stopCount: number };
 
 /** Adds up the legs and checks the result, so every provider's routes behave the same. */
-export function toRoute({ legs, path, trafficIncluded, stopCount }: RouteParts): Route {
+export function toRoute({ legs, path, traffic, stopCount }: RouteParts): Route {
   if (legs.length !== stopCount) throw new Error('The route does not have one leg per stop');
   return routeSchema.parse({
     distanceM: legs.reduce((sum, leg) => sum + leg.distanceM, 0),
     durationS: legs.reduce((sum, leg) => sum + leg.durationS, 0),
     legs,
     path,
-    trafficIncluded,
+    traffic,
   });
 }
 

@@ -1,5 +1,4 @@
 export * from './common.js';
-export * from './config.js';
 export * from './directions.js';
 export * from './places.js';
 export * from './plans.js';

@@ -43,6 +43,7 @@ export const tripService = {
 
   async updateStatus(userId: string, tripId: string, { status }: UpdateTripRequest): Promise<Trip> {
     const isUpdated = await tripModel.updateStatus(userId, tripId, ALLOWED_FROM[status], status);
+    if (isUpdated && status !== 'active') await tripModel.forgetPlaces({ tripId });
     const row = await tripModel.findById(userId, tripId);
     if (!row) throw tripNotFound();
     if (!isUpdated) {

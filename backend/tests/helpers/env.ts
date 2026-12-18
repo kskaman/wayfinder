@@ -14,6 +14,6 @@ export function toTestDatabase(name: 'DATABASE_URL' | 'MIGRATION_DATABASE_URL') 
 }
 
 process.env.NODE_ENV = 'test';
-// Never let a test spend money at Google.
+// Tests never call a paid service.
 process.env.MAPS_PROVIDER = 'simulated';
 process.env.DATABASE_URL = toTestDatabase('DATABASE_URL');

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PlanPage } from '../src/pages/PlanPage';
+import { describeTraffic } from '../src/utils/plan-text';
 
 const uuid = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const start = { lat: 47.56, lng: -52.71 };
@@ -41,7 +42,7 @@ const option = (planId: string, checks: PlanCheck[]): PlanOption => ({
     durationS: 1200,
     legs: [{ distanceM: 4100, durationS: 1200 }],
     path: [start, start],
-    trafficIncluded: false,
+    traffic: null,
   },
 });
 
@@ -76,7 +77,7 @@ let replies: Response[] = [];
 beforeEach(() => {
   sent.length = 0;
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (init?.method !== 'POST') return Response.json({ mapsProvider: 'simulated' });
+    if (init?.method !== 'POST') return Response.json({});
     sent.push({ path: url.replace('/api/v1', ''), body: JSON.parse(String(init.body)) });
     return replies.shift()!;
   });
@@ -205,4 +206,15 @@ it('asks for a start before it plans anything', async () => {
   await userEvent.type(screen.getByLabelText('Where are you going?'), 'The mall{Enter}');
   expect(screen.getByText('Choose a start first.')).toBeTruthy();
   expect(sent).toHaveLength(0);
+});
+
+it.each([
+  [null, 'Without traffic'],
+  [{ delayS: 0, slowParts: [] }, 'With current traffic'],
+  [
+    { delayS: 300, slowParts: [{ from: 0, to: 2 }] },
+    'With current traffic, 5 min delay (slow parts in red)',
+  ],
+])('says what is known about traffic: %j', (traffic, text) => {
+  expect(describeTraffic(traffic)).toBe(text);
 });

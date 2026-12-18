@@ -38,18 +38,21 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
   const [drive, setDrive] = useState<Drive>();
   const stops = listStops(trip);
 
+  // First, because arriving removes the stored places while the result is still on screen.
+  if (drive) return <ActiveDrive trip={trip} {...drive} onStop={() => setDrive(undefined)} />;
   if (!stops) {
     return (
       <main className="mx-auto w-full max-w-2xl flex-1 space-y-3 p-4 sm:p-6">
         <Notice>
-          The exact places of this trip are no longer stored, because they may be kept for 30 days
-          only. Plan it again to drive it.
+          {trip.status === 'completed' || trip.status === 'cancelled'
+            ? 'This trip has ended.'
+            : 'This trip is more than a day old.'}{' '}
+          Its exact places are no longer stored. Plan it again to drive it.
         </Notice>
         <ButtonLink to="/">Plan a trip</ButtonLink>
       </main>
     );
   }
-  if (drive) return <ActiveDrive trip={trip} {...drive} onStop={() => setDrive(undefined)} />;
   return (
     <DriveSetup
       trip={trip}

@@ -16,7 +16,14 @@ export const routeSchema = routeLegSchema.extend({
   legs: z.array(routeLegSchema).min(1),
   /** The line to draw on the map. */
   path: z.array(coordinatesSchema).min(2),
-  trafficIncluded: z.boolean(),
+  /** null means the times do not include current traffic. */
+  traffic: z
+    .object({
+      delayS: z.number().int().nonnegative(),
+      /** Parts of the path with slow traffic, as positions in `path`. */
+      slowParts: z.array(z.object({ from: z.number().int(), to: z.number().int() })),
+    })
+    .nullable(),
 });
 export type Route = z.infer<typeof routeSchema>;
 

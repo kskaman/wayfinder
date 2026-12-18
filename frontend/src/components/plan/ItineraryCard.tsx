@@ -1,6 +1,6 @@
 import type { PlanOption } from '@wayfinder/shared';
 import { formatDistance, formatDuration, formatTime } from '../../utils/format';
-import { listBroken, listUnconfirmed } from '../../utils/plan-text';
+import { describeTraffic, listBroken, listUnconfirmed } from '../../utils/plan-text';
 import { Notice } from '../ui/Notice';
 
 type ItineraryCardProps = {
@@ -29,12 +29,10 @@ export function ItineraryCard(props: ItineraryCardProps) {
       <div className="rounded-lg bg-sign px-4 py-3 text-white">
         <p className="text-3xl font-bold tabular-nums">Arrive {formatTime(arriveAt)}</p>
         <p className="mt-1">
-          {formatDuration(seconds(departAt, arriveAt))} in total, {formatDuration(drivingS)} driving,{' '}
-          {formatDistance(distanceM)}
+          {formatDuration(seconds(departAt, arriveAt))} in total, {formatDuration(drivingS)}{' '}
+          driving, {formatDistance(distanceM)}
         </p>
-        <p className="text-sm opacity-85">
-          {route.trafficIncluded ? 'With current traffic' : 'Without traffic'}
-        </p>
+        <p className="text-sm opacity-85">{describeTraffic(route.traffic)}</p>
       </div>
 
       <ol>

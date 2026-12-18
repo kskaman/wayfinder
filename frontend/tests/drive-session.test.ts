@@ -36,7 +36,7 @@ function straightRoute(origin: Coordinates, stops: DriveStop[], slowdown = 1): R
     legs,
     distanceM: legs.reduce((sum, leg) => sum + leg.distanceM, 0),
     durationS: legs.reduce((sum, leg) => sum + leg.durationS, 0),
-    trafficIncluded: true,
+    traffic: { delayS: 0, slowParts: [] },
   };
 }
 
@@ -135,7 +135,7 @@ it('does not count a stop as reached while the road there is still long', async 
   const origin = at(0);
   const stop = { ...mall, location: at(1000, 30) };
   const path = [origin, at(2000), at(2000, 30), at(1000, 30)];
-  const route = { distanceM: 3030, durationS: 303, trafficIncluded: false, path };
+  const route = { distanceM: 3030, durationS: 303, traffic: null, path };
   const legs = [{ distanceM: 3030, durationS: 303 }];
   const session = new DriveSession(
     [stop],
@@ -156,7 +156,7 @@ it('knows the way back from the way there when both use the same road', () => {
   const stop = { ...mall, location: at(0, 500) };
   const path = [at(0), at(2000), at(0), at(0, 500)];
   const leg = { distanceM: 4500, durationS: 450 };
-  const route = measureRoute(at(0), [stop], { ...leg, legs: [leg], path, trafficIncluded: false });
+  const route = measureRoute(at(0), [stop], { ...leg, legs: [leg], path, traffic: null });
   const turnedAround = { ...START, alongM: 2050 };
   const fix = { location: at(1700), accuracyM: 5, at: 0 };
   expect(updateProgress(route, turnedAround, fix).alongM).toBeCloseTo(2300, 0);

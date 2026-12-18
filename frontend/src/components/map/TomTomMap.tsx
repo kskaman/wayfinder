@@ -1,3 +1,4 @@
+import type { Coordinates } from '@wayfinder/shared';
 import { LngLatBounds, Map, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -31,9 +32,23 @@ function createPin({ kind, number, title }: MapPoint) {
   return pin;
 }
 
+/** The whole route, then its slow parts, which are drawn on top. */
+function toLines({ path, traffic }: NonNullable<MapContent['route']>) {
+  const toLine = (part: Coordinates[], isSlow: boolean) => ({
+    type: 'Feature' as const,
+    properties: { isSlow },
+    geometry: { type: 'LineString' as const, coordinates: part.map(({ lat, lng }) => [lng, lat]) },
+  });
+  const slowParts = traffic?.slowParts ?? [];
+  return [
+    toLine(path, false),
+    ...slowParts.map(({ from, to }) => toLine(path.slice(from, to + 1), true)),
+  ];
+}
+
 /** TomTom's map style, drawn with the open-source MapLibre library. */
 export default function TomTomMap(props: MapContent & { apiKey: string }) {
-  const { apiKey, points, path, vehicle } = props;
+  const { apiKey, points, route, vehicle } = props;
   const isFollowing = vehicle !== undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   /** Set once the style has loaded, because lines cannot be drawn before that. */
@@ -87,13 +102,13 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
       map.jumpTo({ center: first.location, zoom: 13 });
     } else {
       const bounds = new LngLatBounds();
-      for (const location of [...points.map((point) => point.location), ...(path ?? [])]) {
+      for (const location of [...points.map((point) => point.location), ...(route?.path ?? [])]) {
         bounds.extend(location);
       }
       map.fitBounds(bounds, { padding: FIT_PADDING_PX });
     }
     return () => markers.forEach((marker) => marker.remove());
-  }, [map, points, path, isFollowing]);
+  }, [map, points, route, isFollowing]);
 
   const vehicleRef = useRef<{ marker: Marker; pausedUntil: number }>(undefined);
   useEffect(() => {
@@ -119,21 +134,20 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
   }, [map, vehicle]);
 
   useEffect(() => {
-    if (!map || !path) return;
+    if (!map || !route) return;
     map.addSource(ROUTE_ID, {
       type: 'geojson',
-      data: {
-        type: 'Feature',
-        properties: {},
-        geometry: { type: 'LineString', coordinates: path.map(({ lat, lng }) => [lng, lat]) },
-      },
+      data: { type: 'FeatureCollection', features: toLines(route) },
     });
     map.addLayer({
       id: ROUTE_ID,
       type: 'line',
       source: ROUTE_ID,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': ROUTE_LINE.color, 'line-width': ROUTE_LINE.width },
+      paint: {
+        'line-color': ['case', ['get', 'isSlow'], ROUTE_LINE.slowColor, ROUTE_LINE.color],
+        'line-width': ROUTE_LINE.width,
+      },
     });
     return () => {
       // The map may already be gone when the page is left.
@@ -141,7 +155,7 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
       map.removeLayer(ROUTE_ID);
       map.removeSource(ROUTE_ID);
     };
-  }, [map, path]);
+  }, [map, route]);
 
   return failed ? <MapLoadError /> : <div ref={containerRef} className="h-full" />;
 }

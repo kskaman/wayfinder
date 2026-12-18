@@ -30,7 +30,7 @@ Automated tests use simulated data only, and never call a paid service.
 | Frontend | React, TypeScript, Vite, Tailwind CSS, TanStack Query |
 | Backend | Node.js, Express, TypeScript, Zod |
 | Database | PostgreSQL, Drizzle ORM |
-| Maps | Google Maps Platform, with TomTom as a backup provider |
+| Maps | TomTom, drawn with MapLibre GL |
 | AI | Claude API |
 | Testing | Vitest, Supertest, Testing Library, Playwright |
 
@@ -84,19 +84,27 @@ You need Node.js 22.12 or later, pnpm 10 and Docker.
 
 The app starts with simulated places, clearly labelled, and needs no API keys.
 
-### Maps providers
+### Maps
 
-`MAPS_PROVIDER` in `.env` chooses where places and the map come from. Restart after changing it.
+`MAPS_PROVIDER` in `.env` chooses where places and routes come from. Restart after changing it.
 
 | Value | Source | Keys needed |
 | --- | --- | --- |
-| `simulated` | Made-up places | None |
-| `google` | Google Maps Platform (main provider) | `GOOGLE_MAPS_SERVER_KEY`, `VITE_GOOGLE_MAPS_BROWSER_KEY` |
-| `tomtom` | TomTom (backup) | `TOMTOM_SERVER_KEY`, `VITE_TOMTOM_BROWSER_KEY` |
+| `simulated` | Made-up places, labelled as such | None |
+| `tomtom` | TomTom | `TOMTOM_SERVER_KEY`, `VITE_TOMTOM_BROWSER_KEY` |
 
-The switch is manual on purpose. Google's terms do not allow its data alongside another provider's
-map, so search and map always change together. TomTom search does not report accessible parking, and
-has opening hours for some cities only. Anything missing is shown as not confirmed, never guessed.
+Create two keys at <https://developer.tomtom.com>: one for the server, and one for the browser that
+can only draw the map. TomTom's free plan includes 2,500 place searches and 2,500 travel-time tables
+a month. One planned trip usually uses two or three searches and one table.
+
+With TomTom, routes use current traffic. The app shows the delay, and draws slow parts of the route
+in red. TomTom does not report accessible parking, and has opening hours for some cities only.
+Anything missing is shown as not confirmed, never guessed.
+
+TomTom's terms do not allow its results to be stored. The app keeps the places of a trip only while
+they are needed to drive it: until the trip ends, and never for more than a day. After that the
+history shows only your own words, such as "gas". The terms also ask for a separate agreement before
+an app may give live turn-by-turn directions, so Wayfinder does not have them.
 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.

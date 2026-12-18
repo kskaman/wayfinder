@@ -67,6 +67,19 @@ it('cannot be steered to another address by the search text', async () => {
   expect(url.searchParams.get('lon')).toBe('-52.7');
 });
 
+it('searches for what "gas" means, not for names that contain it', async () => {
+  const fetchFn = respondWith({ results: [] });
+  const provider = new TomTomMapsProvider('key', fetchFn);
+  for (const query of ['Gas', 'Canadian Tire Gas+']) await provider.searchPlaces({ query });
+  const searched = fetchFn.mock.calls.map(([url]) =>
+    decodeURIComponent(new URL(String(url)).pathname),
+  );
+  expect(searched).toEqual([
+    '/search/2/search/gas station.json',
+    '/search/2/search/Canadian Tire Gas+.json',
+  ]);
+});
+
 it('fails without revealing the key', async () => {
   const provider = new TomTomMapsProvider('secret', respondWith({}, 403));
   const error = await provider.searchPlaces({ query: 'mall' }).catch((e: unknown) => e);
@@ -92,18 +105,40 @@ describe('routes', () => {
   });
 
   it('adds up the legs', async () => {
-    const fetchFn = respondWith({ routes: [{ legs: [leg(1000, 60), leg(2000, 120)] }] });
+    const summary = { trafficDelayInSeconds: 0 };
+    const legs = [leg(1000, 60), leg(2000, 120)];
+    const fetchFn = respondWith({ routes: [{ legs, summary }] });
     const route = await new TomTomMapsProvider('key', fetchFn).computeRoute([a, b, a]);
 
-    expect(route).toMatchObject({ distanceM: 3000, durationS: 180, trafficIncluded: true });
+    expect(route).toMatchObject({ distanceM: 3000, durationS: 180 });
+    expect(route!.traffic).toEqual({ delayS: 0, slowParts: [] });
     expect(route!.path[0]).toEqual(a);
     expect(new URL(String(fetchFn.mock.calls[0]![0])).pathname).toContain(
       '47.500000,-52.700000:47.600000,-52.800000:47.500000,-52.700000',
     );
   });
 
+  it('passes on the delay and where it is', async () => {
+    const jam = { startPointIndex: 1, endPointIndex: 3, sectionType: 'TRAFFIC' };
+    const body = {
+      legs: [leg(1000, 360), leg(2000, 120)],
+      summary: { trafficDelayInSeconds: 300 },
+      sections: [jam],
+    };
+    const fetchFn = respondWith({ routes: [body] });
+    const route = await new TomTomMapsProvider('key', fetchFn).computeRoute([a, b, a]);
+
+    expect(route!.traffic).toEqual({ delayS: 300, slowParts: [{ from: 1, to: 3 }] });
+    expect(new URL(String(fetchFn.mock.calls[0]![0])).searchParams.get('sectionType')).toBe(
+      'traffic',
+    );
+  });
+
   it('rejects a route with a missing leg', async () => {
-    const provider = new TomTomMapsProvider('key', respondWith({ routes: [{ legs: [leg(1, 1)] }] }));
+    const provider = new TomTomMapsProvider(
+      'key',
+      respondWith({ routes: [{ legs: [leg(1, 1)], summary: {} }] }),
+    );
     await expect(provider.computeRoute([a, b, a])).rejects.toThrow('one leg per stop');
   });
 
@@ -112,7 +147,9 @@ describe('routes', () => {
       new TomTomMapsProvider('secret', respondWith({ detailedError: { code } }, 400));
 
     expect(await refuse('NO_ROUTE_FOUND').computeRoute([a, b])).toBeNull();
-    const error = await refuse('INVALID_REQUEST').computeRoute([a, b]).catch((e: unknown) => e);
+    const error = await refuse('INVALID_REQUEST')
+      .computeRoute([a, b])
+      .catch((e: unknown) => e);
     expect(String(error)).toContain('400');
     expect(String(error)).not.toContain('secret');
   });

@@ -1,6 +1,6 @@
 import { TOOLS } from './agent/tools.js';
 import { createApp } from './app.js';
-import { DAY_MS } from './config/constants.js';
+import { HOUR_MS } from './config/constants.js';
 import { env } from './config/env.js';
 import { pool } from './db/client.js';
 import { tripModel } from './models/trip.model.js';
@@ -22,12 +22,12 @@ ai?.warmUp?.(TOOLS).catch((err: unknown) => {
   logger.warn({ err }, 'Could not warm up the AI, so the first plan may be slow');
 });
 
-const clearExpiredCoordinates = () =>
-  tripModel.clearExpiredCoordinates().catch((err: unknown) => {
-    logger.error({ err }, 'Could not clear expired coordinates');
+const forgetExpiredPlaces = () =>
+  tripModel.forgetPlaces('expired').catch((err: unknown) => {
+    logger.error({ err }, 'Could not remove expired places');
   });
-void clearExpiredCoordinates();
-setInterval(() => void clearExpiredCoordinates(), DAY_MS).unref();
+void forgetExpiredPlaces();
+setInterval(() => void forgetExpiredPlaces(), HOUR_MS).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => server.close(() => void pool.end()));

@@ -33,11 +33,7 @@ export function createApp({ maps, ai }: Providers) {
   app.use(express.json({ limit: '32kb' }));
   app.use(cookieParser());
 
-  app.use(
-    '/api/v1',
-    apiRateLimit(),
-    apiRoutes({ places, directions, plans, mapsProvider: maps.source }),
-  );
+  app.use('/api/v1', apiRateLimit(), apiRoutes({ places, directions, plans }));
 
   app.use(notFound);
   app.use(errorHandler);

@@ -1,5 +1,6 @@
 export const MINUTE_MS = 60_000;
-export const DAY_MS = 24 * 60 * MINUTE_MS;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const DAY_MS = 24 * HOUR_MS;
 
 export const SESSION_COOKIE = 'wayfinder_session';
 export const SESSION_TTL_MS = 30 * DAY_MS;
@@ -29,9 +30,11 @@ export const CACHE_WRITE_FACTOR = 1.25;
 
 export const MAPS_TIMEOUT_MS = 5_000;
 export const MAX_PLACE_RESULTS = 5;
-export const PLACE_SEARCH_RADIUS_M = 30_000;
 /** Providers charge for every from/to pair, so this caps what one plan can cost. */
 export const MAX_TRAVEL_TIME_PAIRS = 25;
-/** Google's limit for keeping coordinates. Used for every provider. */
-export const COORDINATES_TTL_MS = 30 * DAY_MS;
+/**
+ * TomTom's terms do not allow results to be stored. A trip starts right away, so its places are
+ * kept only while they are needed to drive it: until it ends, and never longer than this.
+ */
+export const PLACES_TTL_MS = DAY_MS;
 export const MAX_TRIPS_LISTED = 50;

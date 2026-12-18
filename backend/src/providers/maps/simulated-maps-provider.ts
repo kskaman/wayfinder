@@ -66,7 +66,7 @@ export class SimulatedMapsProvider implements MapsProvider {
     return toRoute({
       legs,
       path: points,
-      trafficIncluded: false,
+      traffic: null,
       stopCount: points.length - 1,
     });
   }

@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 function renderWithLocation(getCurrentPosition: Geolocation['getCurrentPosition']) {
-  vi.stubGlobal('fetch', async () => Response.json({ mapsProvider: 'simulated' }));
+  vi.stubGlobal('fetch', async () => Response.json({}));
   vi.stubGlobal('navigator', { ...navigator, geolocation: { getCurrentPosition } });
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -36,7 +36,9 @@ it('offers a typed starting place when location access is denied', async () => {
 
 it('shows the accuracy once located', async () => {
   renderWithLocation((success) =>
-    success({ coords: { latitude: 47.56, longitude: -52.71, accuracy: 18.4 } } as GeolocationPosition),
+    success({
+      coords: { latitude: 47.56, longitude: -52.71, accuracy: 18.4 },
+    } as GeolocationPosition),
   );
 
   await userEvent.click(screen.getByRole('button', { name: 'Use my current location' }));

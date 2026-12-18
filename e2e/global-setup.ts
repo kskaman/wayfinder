@@ -6,7 +6,7 @@ import setUpDatabase from '../backend/tests/helpers/global-setup.js';
 export default async function globalSetup() {
   execSync('pnpm exec vite build --outDir ../e2e/dist --emptyOutDir --logLevel warn', {
     cwd: fileURLToPath(new URL('../frontend', import.meta.url)),
-    env: { ...process.env, VITE_GOOGLE_MAPS_BROWSER_KEY: '', VITE_TOMTOM_BROWSER_KEY: '' },
+    env: { ...process.env, VITE_TOMTOM_BROWSER_KEY: '' },
     stdio: 'inherit',
   });
   await setUpDatabase();

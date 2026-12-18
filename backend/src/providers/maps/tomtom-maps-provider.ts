@@ -27,7 +27,9 @@ const searchSchema = z.object({
         .object({
           name: z.string(),
           openingHours: z
-            .object({ timeRanges: z.array(z.object({ startTime: timeSchema, endTime: timeSchema })) })
+            .object({
+              timeRanges: z.array(z.object({ startTime: timeSchema, endTime: timeSchema })),
+            })
             .optional(),
           timeZone: z.object({ ianaId: z.string() }).optional(),
         })
@@ -37,6 +39,17 @@ const searchSchema = z.object({
     }),
   ),
 });
+
+/** TomTom reads these as part of a name: "gas" finds Subway restaurants at gas stations. */
+const CLEARER_WORDS: Record<string, string> = {
+  gas: 'gas station',
+  fuel: 'gas station',
+  petrol: 'gas station',
+  groceries: 'supermarket',
+  'grocery store': 'supermarket',
+  drugstore: 'pharmacy',
+  'drug store': 'pharmacy',
+};
 
 /** Both mean the trip is impossible by road, not that TomTom is down. */
 const UNREACHABLE = ['NO_ROUTE_FOUND', 'MAP_MATCHING_FAILURE'];
@@ -58,6 +71,11 @@ const routesSchema = z.object({
             points: z.array(z.object({ latitude: z.number(), longitude: z.number() })),
           }),
         ),
+        summary: z.object({ trafficDelayInSeconds: z.number().default(0) }),
+        /** Only traffic sections are requested. The indexes count through the points of all legs. */
+        sections: z
+          .array(z.object({ startPointIndex: z.number().int(), endPointIndex: z.number().int() }))
+          .default([]),
       }),
     )
     .min(1),
@@ -71,9 +89,7 @@ const matrixSchema = z.object({
       originIndex: z.number().int(),
       destinationIndex: z.number().int(),
       routeSummary: summarySchema.optional(),
-      detailedError: z
-        .object({ innerError: z.object({ code: z.string() }).optional() })
-        .optional(),
+      detailedError: z.object({ innerError: z.object({ code: z.string() }).optional() }).optional(),
     }),
   ),
 });
@@ -103,7 +119,8 @@ export class TomTomMapsProvider implements MapsProvider {
 
   async searchPlaces({ query, near }: PlaceSearchRequest): Promise<Place[]> {
     // TomTom takes the key in the URL, so the URL must never be logged or put in an error.
-    const url = new URL(`${SEARCH_URL}/${encodeURIComponent(query)}.json`);
+    const words = CLEARER_WORDS[query.toLowerCase()] ?? query;
+    const url = new URL(`${SEARCH_URL}/${encodeURIComponent(words)}.json`);
     url.searchParams.set('key', this.apiKey);
     url.searchParams.set('limit', String(MAX_PLACE_RESULTS));
     url.searchParams.set('openingHours', 'nextSevenDays');
@@ -134,13 +151,12 @@ export class TomTomMapsProvider implements MapsProvider {
 
   async computeRoute(points: Coordinates[]): Promise<Route | null> {
     // Fixed decimals, because a tiny number would otherwise be written as 1e-7.
-    const locations = points
-      .map(({ lat, lng }) => `${lat.toFixed(6)},${lng.toFixed(6)}`)
-      .join(':');
+    const locations = points.map(({ lat, lng }) => `${lat.toFixed(6)},${lng.toFixed(6)}`).join(':');
     const url = new URL(`${ROUTE_URL}/${locations}/json`);
     url.searchParams.set('key', this.apiKey);
     url.searchParams.set('traffic', 'true');
     url.searchParams.set('travelMode', 'car');
+    url.searchParams.set('sectionType', 'traffic');
 
     const response = await this.fetchFn(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
     if (!response.ok) {
@@ -149,13 +165,19 @@ export class TomTomMapsProvider implements MapsProvider {
       throw new Error(`TomTom Routing responded with HTTP ${response.status}`);
     }
 
-    const { legs } = routesSchema.parse(await response.json()).routes[0]!;
+    const { legs, summary, sections } = routesSchema.parse(await response.json()).routes[0]!;
     return toRoute({
       legs: legs.map((leg) => leg.summary),
       path: legs.flatMap((leg) =>
         leg.points.map(({ latitude, longitude }) => ({ lat: latitude, lng: longitude })),
       ),
-      trafficIncluded: true,
+      traffic: {
+        delayS: Math.round(summary.trafficDelayInSeconds),
+        slowParts: sections.map(({ startPointIndex, endPointIndex }) => ({
+          from: startPointIndex,
+          to: endPointIndex,
+        })),
+      },
       stopCount: points.length - 1,
     });
   }

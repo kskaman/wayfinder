@@ -99,7 +99,7 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
     );
 
   return (
-    <DriveLayout stops={route?.stops ?? stops} path={route?.path} vehicle={fix?.location}>
+    <DriveLayout stops={route?.stops ?? stops} route={route} vehicle={fix?.location}>
       {isSimulated && (
         <Notice>
           <strong>Simulated drive</strong>, {SIMULATED_SPEED} times normal speed. This is not your

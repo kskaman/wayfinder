@@ -29,7 +29,7 @@ export type DriveRoute = {
   /** For every point of the path, its distance from the start. */
   distancesM: number[];
   legs: { startM: number; endM: number; durationS: number }[];
-  trafficIncluded: boolean;
+  traffic: Route['traffic'];
 };
 
 export type Progress = {
@@ -104,7 +104,7 @@ export function measureRoute(origin: Coordinates, stops: DriveStop[], route: Rou
     path: route.path,
     distancesM,
     legs,
-    trafficIncluded: route.trafficIncluded,
+    traffic: route.traffic,
   };
 }
 

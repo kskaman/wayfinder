@@ -15,7 +15,7 @@ import type {
 import { ConversationStore, type Conversation } from '../agent/conversation.js';
 import type { TripAgent } from '../agent/trip-agent.js';
 import type { TripProposal } from '../agent/tools.js';
-import { COORDINATES_TTL_MS, DAY_MS, MINUTE_MS } from '../config/constants.js';
+import { PLACES_TTL_MS, DAY_MS, MINUTE_MS } from '../config/constants.js';
 import { evaluationEventModel, type EvaluationEvent } from '../models/evaluation-event.model.js';
 import { tripModel } from '../models/trip.model.js';
 import type { Plan } from '../planning/optimizer.js';
@@ -152,7 +152,7 @@ export class PlanService {
     if (!conversation?.offer || !option || !settled) throw outOfDate();
 
     const { arriveBy } = conversation.offer;
-    const coordinatesExpireAt = new Date(Date.now() + COORDINATES_TTL_MS);
+    const coordinatesExpireAt = new Date(Date.now() + PLACES_TTL_MS);
     const requested = [...settled.stops, { ...settled.destination, optional: false }];
     const stops = option.itinerary.stops.map(({ label, place, arriveAt, leaveAt }, i) => {
       const { optional, accessibleParking } = requested[i]!;

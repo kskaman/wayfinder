@@ -1,8 +1,9 @@
 import { planResponseSchema, tripDetailSchema, type PlanResponse } from '@wayfinder/shared';
-import { isNotNull } from 'drizzle-orm';
+import { isNotNull, or } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { DAY_MS } from '../../src/config/constants.js';
 import { db, pool } from '../../src/db/client.js';
 import { evaluationEvents, trips, tripStops, users } from '../../src/db/schema.js';
 import { tripModel } from '../../src/models/trip.model.js';
@@ -33,6 +34,12 @@ async function setUp(steps: ConstructorParameters<typeof ScriptedAi>[0] | null) 
   };
   return { ai, signIn, ...(await signIn()) };
 }
+
+const storedPlaces = () =>
+  db
+    .select()
+    .from(tripStops)
+    .where(or(isNotNull(tripStops.placeId), isNotNull(tripStops.lat)));
 
 const inMinutes = (minutesFromNow: number) => ({
   arriveBy: { time: null, minutesFromNow, strength: 'must' },
@@ -256,8 +263,10 @@ describe('driving a saved trip', () => {
     ]);
   });
 
-  it('forgets coordinates once they expire', async () => {
+  it('forgets the places once they expire', async () => {
     const { agent, url } = await saveTrip();
+    const [stop] = await db.select().from(tripStops).where(isNotNull(tripStops.lat));
+    expect(stop!.coordinatesExpireAt!.getTime()).toBeLessThanOrEqual(Date.now() + DAY_MS);
     await db
       .update(tripStops)
       .set({ coordinatesExpireAt: new Date(0) })
@@ -265,8 +274,27 @@ describe('driving a saved trip', () => {
     const { body } = await agent.get(url).expect(200);
     expect(body.stops.every((s: { location: unknown }) => s.location === null)).toBe(true);
 
-    await tripModel.clearExpiredCoordinates();
-    expect(await db.select().from(tripStops).where(isNotNull(tripStops.lat))).toHaveLength(0);
+    await tripModel.forgetPlaces('expired');
+    expect(await storedPlaces()).toHaveLength(0);
+  });
+
+  it.each(['completed', 'cancelled'])('forgets the places of a trip that is %s', async (status) => {
+    const { agent, url, update } = await saveTrip();
+    await update('active').expect(200);
+    expect(await storedPlaces()).toHaveLength(2);
+    await update(status).expect(200);
+    expect(await storedPlaces()).toHaveLength(0);
+    // The history keeps the user's own words.
+    const { body } = await agent.get(url).expect(200);
+    expect(body.stops.map((s: { label: string }) => s.label)).toEqual(['Start', 'gas', 'mall']);
+  });
+
+  it('keeps the places of every other trip when one ends', async () => {
+    const ending = await saveTrip();
+    await saveTrip();
+    expect(await storedPlaces()).toHaveLength(4);
+    await ending.update('cancelled').expect(200);
+    expect(await storedPlaces()).toHaveLength(2);
   });
 
   it('can be started and finished, also when a request is repeated', async () => {

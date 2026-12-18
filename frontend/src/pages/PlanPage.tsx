@@ -118,11 +118,7 @@ export function PlanPage() {
         {trip && option && (
           <div ref={answerRef} className="space-y-4 border-t border-line pt-6">
             {trip.outcome === 'conflict' && (
-              <CompromisePicker
-                options={trip.options}
-                selected={selected}
-                onSelect={setSelected}
-              />
+              <CompromisePicker options={trip.options} selected={selected} onSelect={setSelected} />
             )}
             <ItineraryCard
               option={option}
@@ -178,7 +174,7 @@ export function PlanPage() {
       </div>
 
       <div className="order-first h-64 lg:order-last lg:h-auto lg:flex-1">
-        <MapView points={points} path={option?.route.path} />
+        <MapView points={points} route={option?.route} />
       </div>
     </main>
   );

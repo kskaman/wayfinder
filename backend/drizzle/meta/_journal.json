@@ -36,6 +36,13 @@
       "when": 1797631801708,
       "tag": "0004_add_stop_needs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797635150863,
+      "tag": "0005_store_fewer_map_results",
+      "breakpoints": true
     }
   ]
 }

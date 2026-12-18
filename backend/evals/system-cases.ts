@@ -139,6 +139,12 @@ export const SYSTEM_CASES: SystemCase[] = [
   },
   {
     topic: 'Privacy',
+    situation: 'A trip ends',
+    expected: 'Its exact places are deleted, and only words such as "gas" stay in the history',
+    test: 'driving a saved trip forgets the places of a trip that is completed',
+  },
+  {
+    topic: 'Privacy',
     situation: 'The model is asked to plan a trip',
     expected: 'No coordinates are sent to it',
     test: "a normal turn never sends the user's coordinates, or any others, to the model",

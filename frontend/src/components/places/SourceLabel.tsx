@@ -6,5 +6,5 @@ export const SourceLabel = ({ source }: { source: DataSource }) =>
       Simulated data: these places are not real
     </p>
   ) : (
-    <p className="text-sm text-muted">{source === 'google' ? 'Google Maps' : '© TomTom'}</p>
+    <p className="text-sm text-muted">© TomTom</p>
   );

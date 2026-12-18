@@ -1,17 +1,17 @@
 import type { Coordinates } from '@wayfinder/shared';
 import { useMemo, type ReactNode } from 'react';
 import type { DriveStop } from '../../driving/route-progress';
-import type { MapPoint } from '../map/map-config';
+import type { MapContent, MapPoint } from '../map/map-config';
 import { MapView } from '../map/MapView';
 
 type DriveLayoutProps = {
   stops: DriveStop[];
-  path?: Coordinates[];
+  route?: MapContent['route'];
   vehicle?: Coordinates;
   children: ReactNode;
 };
 
-export function DriveLayout({ stops, path, vehicle, children }: DriveLayoutProps) {
+export function DriveLayout({ stops, route, vehicle, children }: DriveLayoutProps) {
   const points = useMemo(
     () =>
       stops.map(({ number, label, location }, i): MapPoint => ({
@@ -29,7 +29,7 @@ export function DriveLayout({ stops, path, vehicle, children }: DriveLayoutProps
         {children}
       </div>
       <div className="order-first h-80 lg:order-last lg:h-auto lg:flex-1">
-        <MapView points={points} path={path} vehicle={vehicle} />
+        <MapView points={points} route={route} vehicle={vehicle} />
       </div>
     </main>
   );

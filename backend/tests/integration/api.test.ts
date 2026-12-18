@@ -14,7 +14,7 @@ const fail = async () => {
   throw new Error('internal provider detail');
 };
 const brokenMaps: MapsProvider = {
-  source: 'google',
+  source: 'tomtom',
   searchPlaces: fail,
   computeRoute: fail,
   computeTravelTimes: fail,
@@ -63,7 +63,10 @@ describe('sessions', () => {
 
   it('rejects an expired session', async () => {
     const { agent, userId } = await signIn();
-    await db.update(sessions).set({ expiresAt: new Date(0) }).where(eq(sessions.userId, userId));
+    await db
+      .update(sessions)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(sessions.userId, userId));
     const { body } = await agent.get('/api/v1/trips').expect(401);
     expect(body.error.code).toBe('UNAUTHENTICATED');
   });
@@ -98,10 +101,7 @@ describe('place search', () => {
   it('hides provider errors from the user', async () => {
     app = createApp({ maps: brokenMaps, ai: null });
     const { agent } = await signIn();
-    const { body } = await agent
-      .post('/api/v1/places/search')
-      .send({ query: 'mall' })
-      .expect(503);
+    const { body } = await agent.post('/api/v1/places/search').send({ query: 'mall' }).expect(503);
     expect(body.error.code).toBe('MAPS_UNAVAILABLE');
     expect(JSON.stringify(body)).not.toContain('internal provider detail');
   });
@@ -129,11 +129,9 @@ describe('directions', () => {
     const { status, body } = await getDirections({ origin, stops: [fuel, mall] });
     expect(status).toBe(200);
     expect(body.source).toBe('simulated');
-    expect(body.route.trafficIncluded).toBe(false);
+    expect(body.route.traffic).toBeNull();
     expect(body.route.legs).toHaveLength(2);
-    expect(body.route.durationS).toBe(
-      body.route.legs[0].durationS + body.route.legs[1].durationS,
-    );
+    expect(body.route.durationS).toBe(body.route.legs[0].durationS + body.route.legs[1].durationS);
   });
 
   it.each([
@@ -211,11 +209,6 @@ describe('trip history', () => {
 });
 
 describe('platform', () => {
-  it('tells the frontend which maps provider is in use', async () => {
-    const { body } = await request(app).get('/api/v1/config').expect(200);
-    expect(body).toEqual({ mapsProvider: 'simulated' });
-  });
-
   it('reports health', async () => {
     const { body } = await request(app).get('/api/v1/health').expect(200);
     expect(body).toEqual({ status: 'ok', database: 'up' });

@@ -1,5 +1,6 @@
 import type { DriveState } from '../../driving/drive-session';
 import { estimate } from '../../driving/route-progress';
+import { describeTraffic } from '../../utils/plan-text';
 import { formatDistance, formatDuration, formatTime } from '../../utils/format';
 
 type DrivePanelProps = { state: DriveState; arriveBy: string | null };
@@ -44,9 +45,7 @@ export function DrivePanel({ state, arriveBy }: DrivePanelProps) {
       </p>
       {arriveBy && <p>{describeDeadline(arriveAt, arriveBy)}</p>}
       {progress.phase !== 'arrived' && (
-        <p className="text-sm opacity-85">
-          {route.trafficIncluded ? 'With current traffic' : 'Without traffic'}
-        </p>
+        <p className="text-sm opacity-85">{describeTraffic(route.traffic)}</p>
       )}
     </div>
   );

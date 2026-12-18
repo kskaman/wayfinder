@@ -8,26 +8,10 @@ import { TomTomMapsProvider } from '../providers/maps/tomtom-maps-provider.js';
 type Check = {
   name: string;
   fix: string;
-  /** Set for checks that only matter while that maps provider is in use. */
-  provider?: 'google' | 'tomtom';
+  /** Set for checks that only matter while TomTom is in use. */
+  onlyForTomTom?: true;
   run: () => Promise<string>;
 };
-
-async function callGoogle(url: string, fieldMask: string, body: unknown) {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': requireValue('GOOGLE_MAPS_SERVER_KEY'),
-      'X-Goog-FieldMask': fieldMask,
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (response.ok) return;
-  const data = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
-  throw new Error(data?.error?.message ?? `HTTP ${response.status}`);
-}
 
 function requireValue(name: string) {
   const value = process.env[name];
@@ -53,10 +37,6 @@ function checkBrowserKey(browserKey: string, serverKey: string) {
   return 'filled in (open the app to confirm the map loads)';
 }
 
-const point = (latitude: number, longitude: number) => ({
-  location: { latLng: { latitude, longitude } },
-});
-
 const checks: Check[] = [
   {
     name: 'Database',
@@ -68,50 +48,15 @@ const checks: Check[] = [
     },
   },
   {
-    name: 'Google browser key',
-    fix: 'Put the Maps JavaScript API key in VITE_GOOGLE_MAPS_BROWSER_KEY, separate from the server key.',
-    provider: 'google',
-    run: async () => checkBrowserKey('VITE_GOOGLE_MAPS_BROWSER_KEY', 'GOOGLE_MAPS_SERVER_KEY'),
-  },
-  {
-    name: 'Google Places API (New)',
-    fix: 'Enable Places API (New) and allow it on the server key.',
-    provider: 'google',
-    run: async () => {
-      await callGoogle('https://places.googleapis.com/v1/places:searchText', 'places.id', {
-        textQuery: 'pharmacy',
-        pageSize: 1,
-      });
-      return 'working';
-    },
-  },
-  {
-    name: 'Google Routes API',
-    fix: 'Enable Routes API and allow it on the server key.',
-    provider: 'google',
-    run: async () => {
-      await callGoogle(
-        'https://routes.googleapis.com/directions/v2:computeRoutes',
-        'routes.duration',
-        {
-          origin: point(47.5615, -52.7126),
-          destination: point(47.5675, -52.7072),
-          travelMode: 'DRIVE',
-        },
-      );
-      return 'working';
-    },
-  },
-  {
     name: 'TomTom browser key',
     fix: 'Put the Map Display key in VITE_TOMTOM_BROWSER_KEY, separate from the server key.',
-    provider: 'tomtom',
+    onlyForTomTom: true,
     run: async () => checkBrowserKey('VITE_TOMTOM_BROWSER_KEY', 'TOMTOM_SERVER_KEY'),
   },
   {
     name: 'TomTom Search API',
     fix: 'Put your key in TOMTOM_SERVER_KEY and allow Search API on it.',
-    provider: 'tomtom',
+    onlyForTomTom: true,
     run: async () => {
       await callTomTom('/search/2/search/pharmacy.json', { limit: '1' });
       return 'working';
@@ -120,7 +65,7 @@ const checks: Check[] = [
   {
     name: 'TomTom Routing API',
     fix: 'Put your key in TOMTOM_SERVER_KEY and allow Routing API on it.',
-    provider: 'tomtom',
+    onlyForTomTom: true,
     run: async () => {
       await callTomTom('/routing/1/calculateRoute/47.5615,-52.7126:47.5675,-52.7072/json');
       return 'working';
@@ -129,10 +74,13 @@ const checks: Check[] = [
   {
     name: 'TomTom Matrix Routing API',
     fix: 'Allow Matrix Routing v2 API on the key in TOMTOM_SERVER_KEY.',
-    provider: 'tomtom',
+    onlyForTomTom: true,
     run: async () => {
       const maps = new TomTomMapsProvider(requireValue('TOMTOM_SERVER_KEY'));
-      await maps.computeTravelTimes([{ lat: 47.5615, lng: -52.7126 }], [{ lat: 47.5675, lng: -52.7072 }]);
+      await maps.computeTravelTimes(
+        [{ lat: 47.5615, lng: -52.7126 }],
+        [{ lat: 47.5675, lng: -52.7072 }],
+      );
       return 'working';
     },
   },
@@ -156,13 +104,13 @@ const checks: Check[] = [
 let failures = 0;
 console.log(`Maps provider in use: ${env.MAPS_PROVIDER}\n`);
 
-for (const { name, fix, provider, run } of checks) {
-  const isBackup = provider !== undefined && provider !== env.MAPS_PROVIDER;
+for (const { name, fix, onlyForTomTom, run } of checks) {
+  const isUnused = onlyForTomTom && env.MAPS_PROVIDER !== 'tomtom';
   try {
     console.log(`PASS  ${name}: ${await run()}`);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    if (isBackup) {
+    if (isUnused) {
       console.log(`INFO  ${name}: ${reason} (not in use)`);
       continue;
     }
@@ -173,7 +121,7 @@ for (const { name, fix, provider, run } of checks) {
 await pool.end();
 
 if (env.MAPS_PROVIDER === 'simulated') {
-  console.log('\nThe app is showing made-up places. Set MAPS_PROVIDER to google or tomtom for real ones.');
+  console.log('\nThe app is showing made-up places. Set MAPS_PROVIDER to tomtom for real ones.');
 }
 console.log(failures ? `\n${failures} checks need attention.` : '\nSetup is complete.');
 process.exitCode = failures ? 1 : 0;

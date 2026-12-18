@@ -1,4 +1,4 @@
-import type { Itinerary, PlanCheck, PlanResponse } from '@wayfinder/shared';
+import type { Itinerary, PlanCheck, PlanResponse, Route } from '@wayfinder/shared';
 import { formatDuration } from './format';
 
 /** All wording about a plan is written here from checked facts. None of it comes from the AI. */
@@ -32,7 +32,9 @@ export function listBroken({ checks }: Itinerary) {
     .map((check) => check.stopLabel ?? '');
   return [
     ...(skipped.length ? [`Leaves out ${joinNames(skipped)}`] : []),
-    ...broken.filter((check): check is BrokenLimit => check.constraint !== 'visit').map(describeLimit),
+    ...broken
+      .filter((check): check is BrokenLimit => check.constraint !== 'visit')
+      .map(describeLimit),
   ];
 }
 
@@ -48,6 +50,12 @@ export function listUnconfirmed({ checks }: Itinerary) {
     ...(parking.length ? [`Accessible parking: ${joinNames(parking)}`] : []),
     ...(hours.length ? [`Opening hours: ${joinNames(hours)}`] : []),
   ];
+}
+
+export function describeTraffic(traffic: Route['traffic']) {
+  if (!traffic) return 'Without traffic';
+  const delay = traffic.delayS >= 60 ? `, ${formatDuration(traffic.delayS)} delay` : '';
+  return `With current traffic${delay}${traffic.slowParts.length ? ' (slow parts in red)' : ''}`;
 }
 
 export function explainChoice(plan: Extract<PlanResponse, { outcome: 'planned' }>) {

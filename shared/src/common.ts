@@ -7,7 +7,7 @@ export const coordinatesSchema = z.strictObject({
 export type Coordinates = z.infer<typeof coordinatesSchema>;
 
 /** Where a piece of map data came from. The UI must label anything simulated. */
-export const dataSourceSchema = z.enum(['google', 'tomtom', 'simulated']);
+export const dataSourceSchema = z.enum(['tomtom', 'simulated']);
 export type DataSource = z.infer<typeof dataSourceSchema>;
 
 export const errorCodeSchema = z.enum([

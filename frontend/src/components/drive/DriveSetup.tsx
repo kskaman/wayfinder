@@ -31,33 +31,28 @@ export function DriveSetup({ trip, stops, plannedStart, onDrive, onSimulate }: D
         : undefined),
     [chosen, located],
   );
-  const hasEnded = trip.status === 'completed' || trip.status === 'cancelled';
 
   return (
     <DriveLayout stops={stops}>
       <h1 className="text-2xl font-bold">Drive this trip</h1>
       <StopList stops={stops} nextNumber={1} />
 
-      {hasEnded ? (
-        <Notice>This trip has ended. Plan a new one to drive it again.</Notice>
-      ) : (
-        <div className="space-y-3">
-          <Button
-            className="w-full"
-            disabled={updateTrip.isPending}
-            onClick={() =>
-              updateTrip.mutate({ tripId: trip.id, status: 'active' }, { onSuccess: onDrive })
-            }
-          >
-            {trip.status === 'active' ? 'Continue driving' : 'Start driving'}
-          </Button>
-          <p className="text-sm text-muted">
-            Uses your location while this page is open. Your position is sent only to find a route,
-            and is never stored.
-          </p>
-          {updateTrip.isError && <Notice tone="danger">{updateTrip.error.message}</Notice>}
-        </div>
-      )}
+      <div className="space-y-3">
+        <Button
+          className="w-full"
+          disabled={updateTrip.isPending}
+          onClick={() =>
+            updateTrip.mutate({ tripId: trip.id, status: 'active' }, { onSuccess: onDrive })
+          }
+        >
+          {trip.status === 'active' ? 'Continue driving' : 'Start driving'}
+        </Button>
+        <p className="text-sm text-muted">
+          Uses your location while this page is open. Your position is sent only to find a route,
+          and is never stored.
+        </p>
+        {updateTrip.isError && <Notice tone="danger">{updateTrip.error.message}</Notice>}
+      </div>
 
       <section aria-labelledby="simulate-heading" className="space-y-3 border-t border-line pt-6">
         <h2 id="simulate-heading" className="font-bold">

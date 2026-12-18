@@ -11,15 +11,10 @@ const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(3001),
     DATABASE_URL: z.string().min(1),
-    MAPS_PROVIDER: z.enum(['simulated', 'google', 'tomtom']).default('simulated'),
-    GOOGLE_MAPS_SERVER_KEY: z.string().optional(),
+    MAPS_PROVIDER: z.enum(['simulated', 'tomtom']).default('simulated'),
     TOMTOM_SERVER_KEY: z.string().optional(),
     ANTHROPIC_API_KEY: z.string().optional(),
     CLAUDE_MODEL: z.string().min(1).default('claude-opus-5-5'),
-  })
-  .refine((env) => env.MAPS_PROVIDER !== 'google' || env.GOOGLE_MAPS_SERVER_KEY, {
-    path: ['GOOGLE_MAPS_SERVER_KEY'],
-    message: 'Required when MAPS_PROVIDER is "google"',
   })
   .refine((env) => env.MAPS_PROVIDER !== 'tomtom' || env.TOMTOM_SERVER_KEY, {
     path: ['TOMTOM_SERVER_KEY'],

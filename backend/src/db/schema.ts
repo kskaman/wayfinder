@@ -26,7 +26,7 @@ export const tripStatus = pgEnum('trip_status', [
   'cancelled',
 ]);
 export const stopKind = pgEnum('stop_kind', ['origin', 'waypoint', 'destination']);
-export const placeSource = pgEnum('place_source', ['google', 'tomtom', 'simulated']);
+export const placeSource = pgEnum('place_source', ['tomtom', 'simulated']);
 export const preferenceStrength = pgEnum('preference_strength', ['must', 'prefer']);
 export const evaluationOutcome = pgEnum('evaluation_outcome', ['success', 'fallback', 'failure']);
 
@@ -73,10 +73,8 @@ export const trips = pgTable(
 );
 
 /**
- * Google's terms allow place IDs to be kept, and coordinates for up to 30 days,
- * but not place names or addresses. So a stop keeps the user's own label and a
- * place ID, and its coordinates always carry an expiry date. The same rule is used
- * for every provider.
+ * The label is the user's own word, such as "gas". Everything that came from the maps provider
+ * (the place ID and coordinates) is removed when the trip ends or expires, whichever is first.
  */
 export const tripStops = pgTable(
   'trip_stops',

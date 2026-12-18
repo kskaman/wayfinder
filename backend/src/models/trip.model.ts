@@ -58,12 +58,16 @@ export const tripModel = {
     return updated.length > 0;
   },
 
-  /** Providers do not allow coordinates to be kept for longer than 30 days. */
-  async clearExpiredCoordinates() {
+  /** Removes everything that came from the maps provider. The user's own labels stay. */
+  async forgetPlaces(which: { tripId: string } | 'expired') {
     await db
       .update(tripStops)
-      .set({ lat: null, lng: null, coordinatesExpireAt: null })
-      .where(lt(tripStops.coordinatesExpireAt, new Date()));
+      .set({ placeId: null, placeSource: null, lat: null, lng: null, coordinatesExpireAt: null })
+      .where(
+        which === 'expired'
+          ? lt(tripStops.coordinatesExpireAt, new Date())
+          : eq(tripStops.tripId, which.tripId),
+      );
   },
 
   /** If two requests race to save one plan, both get the trip that was saved first. */

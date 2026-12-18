@@ -66,7 +66,7 @@ const changedPlan: PlanResponse = {
         durationS: 300,
         legs: [leg, leg],
         path: [start, pharmacy, mall],
-        trafficIncluded: false,
+        traffic: null,
       },
     },
   ],
@@ -88,7 +88,6 @@ beforeEach(() => {
     const { method = 'GET', body } = init ?? {};
     const path = url.replace('/api/v1', '');
     if (method !== 'GET') sent.push({ method, path, body: body && JSON.parse(String(body)) });
-    if (path === '/config') return Response.json({ mapsProvider: 'simulated' });
     if (path === '/directions') {
       const leg = { distanceM: 3003, durationS };
       const { stops } = JSON.parse(String(body)) as { stops: { location: typeof mall }[] };
@@ -97,7 +96,7 @@ beforeEach(() => {
         durationS: durationS * stops.length,
         legs: stops.map(() => leg),
         path: [start, ...stops.map(({ location }) => location)],
-        trafficIncluded: false,
+        traffic: null,
       };
       return Response.json({
         source: 'simulated',
@@ -113,7 +112,13 @@ beforeEach(() => {
         { status: 404 },
       );
     }
-    if (method === 'PATCH') trip = { ...trip, ...JSON.parse(String(body)) };
+    if (method === 'PATCH') {
+      trip = { ...trip, ...JSON.parse(String(body)) };
+      // Like the API, which forgets the places of a trip that has ended.
+      if (trip.status !== 'active') {
+        trip.stops = trip.stops.map((stop) => ({ ...stop, placeId: null, location: null }));
+      }
+    }
     return Response.json(trip);
   });
   vi.stubGlobal('navigator', {
@@ -169,6 +174,9 @@ it('drives a saved trip and completes it on arrival', async () => {
   await moveTo(mall);
   expect(await screen.findByText('You have arrived')).toBeTruthy();
   expect(statusChanges()).toEqual([{ status: 'active' }, { status: 'completed' }]);
+  // The trip is loaded again, now without its places. The result has to stay on screen.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(screen.getByText('You have arrived')).toBeTruthy();
   // The position went to the route service once, and nowhere else.
   expect(sent.filter(({ body }) => JSON.stringify(body).includes('"lat"'))).toHaveLength(1);
 });
@@ -309,7 +317,7 @@ it('keeps the trip when the driver decides against the change', async () => {
 });
 
 it.each([
-  ['an ended trip', tripWith('completed', mall), /This trip has ended/],
+  ['an ended trip', tripWith('completed', null), /This trip has ended/],
   ['a trip whose places have expired', tripWith('confirmed', null), /no longer stored/],
 ])('does not start %s', async (_, stored, message) => {
   trip = stored;
