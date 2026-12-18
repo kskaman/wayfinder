@@ -4,6 +4,7 @@ This file is written by `pnpm eval:report` from saved results. Please do not edi
 
 - **Part 1** gives a real AI model 31 requests and checks what the whole app does with the answers.
 - **Part 2** checks the app around the model: failures, attacks, privacy and driving.
+- **Part 3** uses the whole app in a real browser, as a user would.
 
 ## How part 1 works
 
@@ -91,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 23 of the 179 automated tests (179 pass). They use scripted replies instead of a real model,
+These are 23 of the 180 automated tests (180 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -119,3 +120,19 @@ so they are free and run on every code change.
 | S21 | Repeated request | Confirm is pressed several times at once | One trip is saved | As expected | Pass |
 | S22 | Privacy | A trip is planned and saved | The start location and the message are not stored | As expected | Pass |
 | S23 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
+
+## Part 3: whole journeys in Chrome
+
+Each one runs on a desktop and a phone screen, with the real page, API and database. Maps and AI
+replies are made up, and the tests fail if the page contacts any other server.
+
+| Case | Journey | Result |
+| --- | --- | --- |
+| E1 | Adds a pharmacy on the road, keeps the deadline, and drives to the end | Pass |
+| E2 | Finds a new route after a wrong turn in a simulated drive | Pass |
+| E3 | Never shows one user's trips to another | Pass |
+| E4 | Asks which mall, plans only the chosen one, and deletes the trip on request | Pass |
+| E5 | Explains a conflict and saves the compromise the user picks | Pass |
+| E6 | Shows planted text as plain text, and an obedient model gets nowhere | Pass |
+| E7 | Keeps the request when the AI never answers, and plans by hand without location | Pass |
+| E8 | Says so when maps are down, and the same request works once they are back | Pass |

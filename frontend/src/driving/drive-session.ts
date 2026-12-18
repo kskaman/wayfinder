@@ -171,10 +171,11 @@ export class DriveSession {
 
   private useRoute(route: DriveRoute, reason: 'left_route' | 'new_times'): Partial<DriveState> {
     const { route: oldRoute, progress, fix, change } = this.state;
-    const next = { route, progress: START };
+    // The driver may have moved since the route was asked for.
+    const next = { route, progress: updateProgress(route, START, fix!) };
     if (!oldRoute) return next;
 
-    const { arriveAt } = estimate(route, START, fix!.at);
+    const { arriveAt } = estimate(route, next.progress, fix!.at);
     const laterByS = (arriveAt - estimate(oldRoute, progress, fix!.at).arriveAt) / 1000;
     const isWorthTelling = reason === 'left_route' || Math.abs(laterByS) >= WORTH_TELLING_S;
     return { ...next, change: isWorthTelling ? { reason, arriveAt, laterByS } : change };

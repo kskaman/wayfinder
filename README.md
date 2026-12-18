@@ -32,7 +32,7 @@ Automated tests use simulated data only, and never call a paid service.
 | Database | PostgreSQL, Drizzle ORM |
 | Maps | Google Maps Platform, with TomTom as a backup provider |
 | AI | Claude API |
-| Testing | Vitest, Supertest, Testing Library |
+| Testing | Vitest, Supertest, Testing Library, Playwright |
 
 ## Project structure
 
@@ -59,6 +59,7 @@ frontend/src/
   services/      API calls
   config/        Environment variables
   styles/        Theme and global styles
+e2e/             Whole journeys in a real browser
 shared/src/      Request and response schemas used by both sides
 docker/          Database setup
 docs/            Test cases and results
@@ -129,9 +130,15 @@ The model never receives coordinates, only place names and the user's message.
 ```sh
 pnpm typecheck
 pnpm test        # needs the database running
+pnpm e2e         # needs the database and Google Chrome; run it after pnpm test, not together
 ```
 
 These are free, and GitHub Actions runs them on every push.
+
+`pnpm e2e` opens the built page in Chrome, on a desktop and a phone screen, and goes through eight
+whole journeys: choosing between two malls, a deadline that cannot be met, adding a stop while
+driving, planted instructions, an AI or maps outage, and more. Each test starts its own copy of the
+app with made-up maps and AI replies, so it needs no keys.
 
 ### AI evaluation
 

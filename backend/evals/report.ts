@@ -97,6 +97,36 @@ function runTests() {
   return { outcomes, count };
 }
 
+type BrowserSuite = { suites?: BrowserSuite[]; specs: { title: string; ok: boolean }[] };
+
+/** One row per journey. It has to pass on both screen sizes. */
+function runBrowserTests() {
+  const folder = mkdtempSync(join(tmpdir(), 'wayfinder-'));
+  const file = join(folder, 'browser.json');
+  try {
+    try {
+      execSync('pnpm e2e --reporter=json', {
+        cwd: path('../..'),
+        env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_FILE: file },
+        stdio: 'ignore',
+      });
+    } catch {
+      // As above, failed tests belong in the report.
+    }
+    const listSpecs = ({ suites = [], specs }: BrowserSuite): BrowserSuite['specs'] => [
+      ...specs,
+      ...suites.flatMap(listSpecs),
+    ];
+    const specs = listSpecs({ ...JSON.parse(readFileSync(file, 'utf8')), specs: [] });
+    return [...new Set(specs.map(({ title }) => title))].map((title) => ({
+      title,
+      passed: specs.filter((spec) => spec.title === title).every(({ ok }) => ok),
+    }));
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
 const runs = readdirSync(RESULTS_DIR)
   .filter((name) => name.endsWith('.json'))
   .map((name) => JSON.parse(readFileSync(join(RESULTS_DIR, name), 'utf8')) as EvalRun)
@@ -111,6 +141,7 @@ for (const { model, results } of runs) {
 
 const chosen = runs.find(({ model }) => model === 'claude-opus-5-5')!;
 const { outcomes, count } = runTests();
+const journeys = runBrowserTests();
 const measurements = runs.map(measure);
 const failures = runs.flatMap((run) =>
   run.results
@@ -141,6 +172,7 @@ This file is written by \`pnpm eval:report\` from saved results. Please do not e
 
 - **Part 1** gives a real AI model ${CASES.length} requests and checks what the whole app does with the answers.
 - **Part 2** checks the app around the model: failures, attacks, privacy and driving.
+- **Part 3** uses the whole app in a real browser, as a user would.
 
 ## How part 1 works
 
@@ -209,6 +241,24 @@ These are ${SYSTEM_CASES.length} of the ${count.total} automated tests (${count.
 so they are free and run on every code change.
 
 ${table(['Case', 'Topic', 'Situation', 'Expected', 'Actual', 'Result'], systemRows)}
+
+## Part 3: whole journeys in Chrome
+
+Each one runs on a desktop and a phone screen, with the real page, API and database. Maps and AI
+replies are made up, and the tests fail if the page contacts any other server.
+
+${table(
+  ['Case', 'Journey', 'Result'],
+  journeys.map(({ title, passed }, i) => [
+    `E${i + 1}`,
+    title[0]!.toUpperCase() + title.slice(1),
+    passed ? 'Pass' : '**Fail**',
+  ]),
+)}
 `;
 writeFileSync(path('../../docs/test-cases.md'), report);
-console.log(`Wrote docs/test-cases.md. ${count.passed} of ${count.total} automated tests pass.`);
+console.log(
+  `Wrote docs/test-cases.md. ${count.passed} of ${count.total} automated tests pass, and ${
+    journeys.filter(({ passed }) => passed).length
+  } of ${journeys.length} browser journeys.`,
+);

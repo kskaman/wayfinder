@@ -206,6 +206,21 @@ it('replaces only the stops ahead when the trip is changed', async () => {
   expect(getRoute.mock.lastCall![1].map((stop) => stop.label)).toEqual(['pharmacy', 'mall']);
 });
 
+it('notices a stop that was reached while the route was still being made', async () => {
+  let answer = (_: Route) => {};
+  const session = new DriveSession(
+    [gas, mall],
+    () => new Promise<Route>((resolve) => (answer = resolve)),
+  );
+  const start = at(0);
+  session.onFix({ location: start, accuracyM: 5, at: 0 });
+  // The car parks before the route arrives, and a parked phone reports nothing more.
+  session.onFix({ location: gas.location, accuracyM: 5, at: 1000 });
+  answer(straightRoute(start, [gas, mall]));
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(session.getState().progress.phase).toBe('at_stop');
+});
+
 it('drops a route for the old stops that arrives after a change', async () => {
   const { move, getRoute, session } = await startDrive();
   let answer = (_: Route) => {};

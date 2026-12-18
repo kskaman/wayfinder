@@ -1,0 +1,17 @@
+{
+  "name": "@wayfinder/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "e2e": "node --env-file=playwright.env node_modules/@playwright/test/cli.js test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@wayfinder/shared": "workspace:*",
+    "express": "^5.3.0",
+    "typescript": "^7.1.2"
+  }
+}

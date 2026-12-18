@@ -16,6 +16,7 @@
     "db:migrate": "pnpm --filter @wayfinder/backend db:migrate",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "e2e": "pnpm --silent --filter @wayfinder/e2e e2e",
     "build": "pnpm --filter @wayfinder/frontend build"
   }
 }

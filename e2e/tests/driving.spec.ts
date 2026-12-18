@@ -1,0 +1,111 @@
+import type { BrowserContext, Page } from '@playwright/test';
+import { geocode, propose, search, stop } from '../../backend/tests/helpers/scripted-ai.js';
+import { askFor, expect, itinerary, press, say, test, type Replies } from '../app.js';
+
+const GAS = { latitude: 47.558, longitude: -52.728 };
+const PHARMACY = { latitude: 47.566, longitude: -52.733 };
+const MALL = { latitude: 47.571, longitude: -52.741 };
+
+const planGasAndMall: Replies = [
+  [geocode('the mall'), search('gas')],
+  [
+    propose('p1', {
+      stops: [stop('gas', ['p3'])],
+      arriveBy: { time: null, minutesFromNow: 90, strength: 'must' },
+    }),
+  ],
+];
+
+async function saveTrip(page: Page, url: string) {
+  await askFor(page, url, 'Take me to the mall within 90 minutes, and stop for gas');
+  await press(page, 'Confirm and save trip');
+  await page.getByRole('link', { name: 'Start trip' }).click();
+}
+
+const moveTo = (context: BrowserContext, place: typeof GAS) =>
+  context.setGeolocation({ ...place, accuracy: 10 });
+
+test('adds a pharmacy on the road, keeps the deadline, and drives to the end', async ({
+  context,
+  page,
+  startApp,
+}) => {
+  const { url, ai } = await startApp([
+    ...planGasAndMall,
+    [search('pharmacy')],
+    [
+      propose('p2', {
+        stops: [stop('gas', ['p1']), stop('pharmacy', ['p3'])],
+        order: [{ before: 'gas', after: 'pharmacy', strength: 'must' }],
+        arriveBy: { time: null, minutesFromNow: 90, strength: 'must' },
+      }),
+    ],
+  ]);
+  await saveTrip(page, url);
+  await press(page, 'Start driving');
+  await expect(page.getByText('Next stop')).toBeVisible();
+  await expect(page.getByText(/^In time for/)).toBeVisible();
+
+  await press(page, 'Change trip');
+  await say(
+    page,
+    'What should change?',
+    'Add a pharmacy after the gas station, but keep my arrival deadline',
+  );
+  await expect(itinerary(page)).toHaveText([/Sample Pharmacy/]);
+  await press(page, 'Use this trip');
+  await expect(page.getByRole('listitem')).toHaveText([/gas/, /pharmacy/, /mall/]);
+  await expect(page.getByText(/^In time for/)).toBeVisible();
+  // The model was told the deadline from the saved trip, not only the new sentence.
+  expect(ai.requests[2]!.messages[0]).toMatchObject({
+    text: expect.stringMatching(/"arriveBy":\{"time":"\d\d:\d\d"/),
+  });
+
+  await moveTo(context, GAS);
+  await expect(page.getByText('You are at')).toBeVisible();
+  await press(page, 'Continue to the next stop');
+  await expect(page.getByText('Next stop')).toBeVisible();
+
+  // Closing the page loses neither the change nor the progress.
+  await page.reload();
+  await press(page, 'Continue driving');
+  await expect(page.getByRole('listitem')).toHaveText([/gas.*Done/, /pharmacy/, /mall/]);
+  await moveTo(context, PHARMACY);
+  await press(page, 'Continue to the next stop');
+  await moveTo(context, MALL);
+  await expect(page.getByText('You have arrived')).toBeVisible();
+
+  await page.getByRole('link', { name: 'See your trips' }).click();
+  await expect(page.getByText('Start → gas → pharmacy → mall')).toBeVisible();
+  await expect(page.getByText(/^Completed/)).toBeVisible();
+});
+
+test('finds a new route after a wrong turn in a simulated drive', async ({ page, startApp }) => {
+  const { url } = await startApp(planGasAndMall);
+  await saveTrip(page, url);
+  await press(page, 'Start simulated drive');
+  await expect(page.getByText('Simulated drive', { exact: true })).toBeVisible();
+  await expect(page.getByText('Next stop')).toBeVisible();
+  await press(page, 'Take a wrong turn');
+  await expect(page.getByText(/New route found/)).toBeVisible({ timeout: 20_000 });
+  await press(page, 'Stop simulation');
+
+  // The saved trip was never started.
+  await page.getByRole('link', { name: 'History' }).click();
+  await expect(page.getByText(/^Saved/)).toBeVisible();
+});
+
+test("never shows one user's trips to another", async ({ browser, page, startApp }) => {
+  const { url } = await startApp(planGasAndMall);
+  await saveTrip(page, url);
+  await expect(page.getByRole('heading', { name: 'Drive this trip' })).toBeVisible();
+  const tripUrl = page.url();
+
+  const stranger = await (await browser.newContext()).newPage();
+  await stranger.goto(tripUrl);
+  await expect(stranger.getByRole('heading', { name: 'Drive this trip' })).toBeHidden();
+  await expect(stranger.getByText(/not found|does not exist/i)).toBeVisible();
+  await stranger.goto(`${url}/history`);
+  await expect(stranger.getByText('No saved trips.')).toBeVisible();
+  await stranger.context().close();
+});

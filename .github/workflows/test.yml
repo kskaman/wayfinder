@@ -24,4 +24,5 @@ jobs:
       - run: pnpm db:up
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm build
+      # Builds the page first, and uses the Chrome that this machine already has.
+      - run: pnpm e2e
