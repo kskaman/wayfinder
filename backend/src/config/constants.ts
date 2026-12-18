@@ -6,7 +6,7 @@ export const SESSION_TTL_MS = 30 * DAY_MS;
 
 export const API_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 120 };
 /** Stricter, because every one of these requests can cost money at the maps provider. */
-export const PLACE_SEARCH_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 20 };
+export const MAPS_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 20 };
 
 export const MAPS_TIMEOUT_MS = 5_000;
 export const MAX_PLACE_RESULTS = 5;

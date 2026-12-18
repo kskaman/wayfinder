@@ -1,6 +1,7 @@
-import type { Place, PlaceSearchRequest } from '@wayfinder/shared';
+import type { Coordinates, Place, PlaceSearchRequest, Route } from '@wayfinder/shared';
 import { MAX_PLACE_RESULTS } from '../../config/constants.js';
 import type { MapsProvider } from './maps-provider.js';
+import { straightLineM, toRoute } from './route-utils.js';
 
 type SimulatedPlace = { place: Place; tags: string[] };
 
@@ -32,6 +33,17 @@ const PLACES: SimulatedPlace[] = [
   simulated('pharmacy-1', 'Sample Pharmacy', 47.566, -52.733, null, ['pharmacy', 'drugstore']),
 ];
 
+const ROAD_DETOUR_FACTOR = 1.3;
+const SPEED_M_PER_S = 11;
+const MAX_LEG_M = 1_000_000;
+
+/** A made-up but predictable estimate, so tests always get the same numbers. */
+function simulateLeg(from: Coordinates, to: Coordinates) {
+  const distanceM = Math.round(straightLineM(from, to) * ROAD_DETOUR_FACTOR);
+  if (distanceM > MAX_LEG_M) return null;
+  return { distanceM, durationS: Math.round(distanceM / SPEED_M_PER_S) };
+}
+
 export class SimulatedMapsProvider implements MapsProvider {
   readonly source = 'simulated';
 
@@ -43,5 +55,20 @@ export class SimulatedMapsProvider implements MapsProvider {
     return PLACES.filter(({ tags }) => words.some((word) => tags.includes(word)))
       .slice(0, MAX_PLACE_RESULTS)
       .map(({ place }) => place);
+  }
+
+  async computeRoute(points: Coordinates[]): Promise<Route | null> {
+    const legs = points.slice(1).map((point, i) => simulateLeg(points[i]!, point));
+    if (!legs.every((leg) => leg !== null)) return null;
+    return toRoute({
+      legs,
+      path: points,
+      trafficIncluded: false,
+      stopCount: points.length - 1,
+    });
+  }
+
+  async computeTravelTimes(from: Coordinates[], to: Coordinates[]) {
+    return from.map((a) => to.map((b) => simulateLeg(a, b)));
   }
 }

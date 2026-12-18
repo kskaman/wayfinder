@@ -1,4 +1,11 @@
-import { placeSchema, type Place, type PlaceSearchRequest } from '@wayfinder/shared';
+import {
+  placeSchema,
+  type Coordinates,
+  type Place,
+  type PlaceSearchRequest,
+  type Route,
+  type RouteLeg,
+} from '@wayfinder/shared';
 import { z } from 'zod';
 import {
   MAPS_TIMEOUT_MS,
@@ -6,11 +13,14 @@ import {
   PLACE_SEARCH_RADIUS_M,
 } from '../../config/constants.js';
 import type { MapsProvider } from './maps-provider.js';
+import { toGrid, toRoute } from './route-utils.js';
 
 const TEXT_SEARCH_URL = 'https://places.googleapis.com/v1/places:searchText';
+const ROUTE_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+const MATRIX_URL = 'https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix';
 
 // Google bills by the most expensive field requested, so ask only for what is used.
-const FIELD_MASK = [
+const PLACE_FIELDS = [
   'places.id',
   'places.displayName',
   'places.formattedAddress',
@@ -34,6 +44,64 @@ const textSearchSchema = z.object({
     .default([]),
 });
 
+const ROUTE_FIELDS = [
+  'routes.legs.distanceMeters',
+  'routes.legs.duration',
+  'routes.polyline.geoJsonLinestring',
+].join(',');
+const MATRIX_FIELDS = [
+  'originIndex',
+  'destinationIndex',
+  'status',
+  'condition',
+  'distanceMeters',
+  'duration',
+].join(',');
+
+/** Google sends durations as text such as "165s", and leaves out values that are zero. */
+const legSchema = z
+  .object({
+    distanceMeters: z.number().default(0),
+    duration: z
+      .string()
+      .regex(/^\d+(\.\d+)?s$/)
+      .default('0s'),
+  })
+  .transform((leg) => ({
+    distanceM: Math.round(leg.distanceMeters),
+    durationS: Math.round(Number.parseFloat(leg.duration)),
+  }));
+
+const routesSchema = z.object({
+  routes: z
+    .array(
+      z.object({
+        legs: z.array(legSchema),
+        polyline: z.object({
+          geoJsonLinestring: z.object({
+            coordinates: z.array(z.tuple([z.number(), z.number()]).rest(z.number())),
+          }),
+        }),
+      }),
+    )
+    .default([]),
+});
+
+const matrixSchema = z.array(
+  z
+    .object({
+      originIndex: z.number().int().default(0),
+      destinationIndex: z.number().int().default(0),
+      status: z.object({ code: z.number().optional() }).optional(),
+      condition: z.enum(['ROUTE_EXISTS', 'ROUTE_NOT_FOUND']).optional(),
+    })
+    .and(legSchema),
+);
+
+const toWaypoint = ({ lat, lng }: Coordinates) => ({
+  location: { latLng: { latitude: lat, longitude: lng } },
+});
+
 export class GoogleMapsProvider implements MapsProvider {
   readonly source = 'google';
 
@@ -43,30 +111,19 @@ export class GoogleMapsProvider implements MapsProvider {
   ) {}
 
   async searchPlaces({ query, near }: PlaceSearchRequest): Promise<Place[]> {
-    const response = await this.fetchFn(TEXT_SEARCH_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-Api-Key': this.apiKey,
-        'X-Goog-FieldMask': FIELD_MASK,
-      },
-      body: JSON.stringify({
-        textQuery: query,
-        pageSize: MAX_PLACE_RESULTS,
-        ...(near && {
-          locationBias: {
-            circle: {
-              center: { latitude: near.lat, longitude: near.lng },
-              radius: PLACE_SEARCH_RADIUS_M,
-            },
+    const body = await this.post(TEXT_SEARCH_URL, PLACE_FIELDS, {
+      textQuery: query,
+      pageSize: MAX_PLACE_RESULTS,
+      ...(near && {
+        locationBias: {
+          circle: {
+            center: { latitude: near.lat, longitude: near.lng },
+            radius: PLACE_SEARCH_RADIUS_M,
           },
-        }),
+        },
       }),
-      signal: AbortSignal.timeout(MAPS_TIMEOUT_MS),
     });
-    if (!response.ok) throw new Error(`Google Places responded with HTTP ${response.status}`);
-
-    const { places } = textSearchSchema.parse(await response.json());
+    const { places } = textSearchSchema.parse(body);
     return places.map((p) =>
       placeSchema.parse({
         placeId: p.id,
@@ -76,5 +133,60 @@ export class GoogleMapsProvider implements MapsProvider {
         wheelchairAccessibleParking: p.accessibilityOptions?.wheelchairAccessibleParking ?? null,
       }),
     );
+  }
+
+  async computeRoute(points: Coordinates[]): Promise<Route | null> {
+    const waypoints = points.map(toWaypoint);
+    const body = await this.post(ROUTE_URL, ROUTE_FIELDS, {
+      origin: waypoints[0],
+      destination: waypoints.at(-1),
+      intermediates: waypoints.slice(1, -1),
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_AWARE',
+      polylineEncoding: 'GEO_JSON_LINESTRING',
+    });
+    // Google answers an impossible trip with success and no routes.
+    const route = routesSchema.parse(body).routes[0];
+    if (!route) return null;
+
+    return toRoute({
+      legs: route.legs,
+      path: route.polyline.geoJsonLinestring.coordinates.map(([lng, lat]) => ({ lat, lng })),
+      trafficIncluded: true,
+      stopCount: points.length - 1,
+    });
+  }
+
+  async computeTravelTimes(from: Coordinates[], to: Coordinates[]) {
+    const body = await this.post(MATRIX_URL, MATRIX_FIELDS, {
+      origins: from.map((point) => ({ waypoint: toWaypoint(point) })),
+      destinations: to.map((point) => ({ waypoint: toWaypoint(point) })),
+      travelMode: 'DRIVE',
+      routingPreference: 'TRAFFIC_UNAWARE',
+    });
+    const cells = matrixSchema.parse(body).map((cell) => {
+      // A failed calculation must not be mistaken for "no road goes there".
+      if (cell.status?.code || !cell.condition) throw new Error('Google could not fill the matrix');
+      const { originIndex, destinationIndex, condition, distanceM, durationS } = cell;
+      const value: RouteLeg | null =
+        condition === 'ROUTE_EXISTS' ? { distanceM, durationS } : null;
+      return { from: originIndex, to: destinationIndex, value };
+    });
+    return toGrid(cells, from.length, to.length);
+  }
+
+  private async post(url: string, fieldMask: string, body: unknown): Promise<unknown> {
+    const response = await this.fetchFn(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': this.apiKey,
+        'X-Goog-FieldMask': fieldMask,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(MAPS_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`Google Maps responded with HTTP ${response.status}`);
+    return response.json();
   }
 }

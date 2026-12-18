@@ -1,11 +1,24 @@
+import { MAX_STOPS } from '@wayfinder/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
-import { PLACE_SEARCH_RATE_LIMIT } from '../../src/config/constants.js';
+import { MAPS_RATE_LIMIT } from '../../src/config/constants.js';
 import { db, pool } from '../../src/db/client.js';
 import { sessions, trips, tripStops, users } from '../../src/db/schema.js';
+import type { MapsProvider } from '../../src/providers/maps/index.js';
 import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
+
+/** A maps provider whose every call fails. */
+const fail = async () => {
+  throw new Error('internal provider detail');
+};
+const brokenMaps: MapsProvider = {
+  source: 'google',
+  searchPlaces: fail,
+  computeRoute: fail,
+  computeTravelTimes: fail,
+};
 
 let app: ReturnType<typeof createApp>;
 
@@ -58,6 +71,7 @@ describe('sessions', () => {
   it('blocks places and trips without a session', async () => {
     await request(app).get('/api/v1/trips').expect(401);
     await request(app).post('/api/v1/places/search').send({ query: 'mall' }).expect(401);
+    await request(app).post('/api/v1/directions').send({}).expect(401);
   });
 });
 
@@ -82,14 +96,7 @@ describe('place search', () => {
   );
 
   it('hides provider errors from the user', async () => {
-    app = createApp({
-      maps: {
-        source: 'google',
-        searchPlaces: async () => {
-          throw new Error('internal provider detail');
-        },
-      },
-    });
+    app = createApp({ maps: brokenMaps });
     const { agent } = await signIn();
     const { body } = await agent
       .post('/api/v1/places/search')
@@ -102,9 +109,69 @@ describe('place search', () => {
   it('limits how often a client can search', async () => {
     const { agent } = await signIn();
     const search = () => agent.post('/api/v1/places/search').send({ query: 'mall' });
-    for (let i = 0; i < PLACE_SEARCH_RATE_LIMIT.limit; i++) await search().expect(200);
+    for (let i = 0; i < MAPS_RATE_LIMIT.limit; i++) await search().expect(200);
     const { body } = await search().expect(429);
     expect(body.error.code).toBe('RATE_LIMITED');
+  });
+});
+
+describe('directions', () => {
+  const origin = { lat: 47.56, lng: -52.71 };
+  const fuel = { location: { lat: 47.558, lng: -52.728 }, wheelchairAccessibleParking: true };
+  const mall = { location: { lat: 47.571, lng: -52.741 }, wheelchairAccessibleParking: null };
+
+  async function getDirections(body: object) {
+    const { agent } = await signIn();
+    return agent.post('/api/v1/directions').send(body);
+  }
+
+  it('returns one leg per stop, with totals that add up', async () => {
+    const { status, body } = await getDirections({ origin, stops: [fuel, mall] });
+    expect(status).toBe(200);
+    expect(body.source).toBe('simulated');
+    expect(body.route.trafficIncluded).toBe(false);
+    expect(body.route.legs).toHaveLength(2);
+    expect(body.route.durationS).toBe(
+      body.route.legs[0].durationS + body.route.legs[1].durationS,
+    );
+  });
+
+  it.each([
+    { parking: true, required: true, expected: 'met' },
+    { parking: false, required: true, expected: 'not_met' },
+    { parking: null, required: true, expected: 'not_confirmed' },
+    { parking: null, required: false, expected: 'not_required' },
+  ])('reports parking $parking, required $required as $expected', async (example) => {
+    const stop = {
+      ...mall,
+      wheelchairAccessibleParking: example.parking,
+      accessibleParkingRequired: example.required,
+    };
+    const { body } = await getDirections({ origin, stops: [stop] });
+    expect(body.stops).toEqual([{ accessibleParking: example.expected }]);
+  });
+
+  it('says so when no road connects the places', async () => {
+    const overseas = { ...mall, location: { lat: 51.5, lng: -0.12 } };
+    const { status, body } = await getDirections({ origin, stops: [overseas] });
+    expect(status).toBe(422);
+    expect(body.error.code).toBe('NO_ROUTE');
+  });
+
+  it.each([
+    { origin, stops: [] },
+    { origin, stops: Array(MAX_STOPS + 1).fill(fuel) },
+    { origin: { lat: 91, lng: 0 }, stops: [fuel] },
+    { origin, stops: [{ ...fuel, durationS: 5 }] },
+  ])('rejects invalid input %#', async (input) => {
+    expect((await getDirections(input)).status).toBe(400);
+  });
+
+  it('hides provider errors from the user', async () => {
+    app = createApp({ maps: brokenMaps });
+    const { status, body } = await getDirections({ origin, stops: [fuel] });
+    expect(status).toBe(503);
+    expect(JSON.stringify(body)).not.toContain('internal provider detail');
   });
 });
 

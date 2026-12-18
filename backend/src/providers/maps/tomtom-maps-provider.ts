@@ -1,9 +1,18 @@
-import { placeSchema, type Place, type PlaceSearchRequest } from '@wayfinder/shared';
+import {
+  placeSchema,
+  type Coordinates,
+  type Place,
+  type PlaceSearchRequest,
+  type Route,
+} from '@wayfinder/shared';
 import { z } from 'zod';
 import { MAPS_TIMEOUT_MS, MAX_PLACE_RESULTS } from '../../config/constants.js';
 import type { MapsProvider } from './maps-provider.js';
+import { toGrid, toRoute } from './route-utils.js';
 
 const SEARCH_URL = 'https://api.tomtom.com/search/2/search';
+const ROUTE_URL = 'https://api.tomtom.com/routing/1/calculateRoute';
+const MATRIX_URL = 'https://api.tomtom.com/routing/matrix/2';
 
 const searchSchema = z.object({
   results: z.array(
@@ -16,6 +25,48 @@ const searchSchema = z.object({
     }),
   ),
 });
+
+/** Both mean the trip is impossible by road, not that TomTom is down. */
+const UNREACHABLE = ['NO_ROUTE_FOUND', 'MAP_MATCHING_FAILURE'];
+
+const summarySchema = z
+  .object({ lengthInMeters: z.number(), travelTimeInSeconds: z.number() })
+  .transform((s) => ({
+    distanceM: Math.round(s.lengthInMeters),
+    durationS: Math.round(s.travelTimeInSeconds),
+  }));
+
+const routesSchema = z.object({
+  routes: z
+    .array(
+      z.object({
+        legs: z.array(
+          z.object({
+            summary: summarySchema,
+            points: z.array(z.object({ latitude: z.number(), longitude: z.number() })),
+          }),
+        ),
+      }),
+    )
+    .min(1),
+});
+
+const routeErrorSchema = z.object({ detailedError: z.object({ code: z.string() }) });
+
+const matrixSchema = z.object({
+  data: z.array(
+    z.object({
+      originIndex: z.number().int(),
+      destinationIndex: z.number().int(),
+      routeSummary: summarySchema.optional(),
+      detailedError: z
+        .object({ innerError: z.object({ code: z.string() }).optional() })
+        .optional(),
+    }),
+  ),
+});
+
+const toPoint = ({ lat, lng }: Coordinates) => ({ point: { latitude: lat, longitude: lng } });
 
 export class TomTomMapsProvider implements MapsProvider {
   readonly source = 'tomtom';
@@ -50,5 +101,70 @@ export class TomTomMapsProvider implements MapsProvider {
         wheelchairAccessibleParking: null,
       }),
     );
+  }
+
+  async computeRoute(points: Coordinates[]): Promise<Route | null> {
+    // Fixed decimals, because a tiny number would otherwise be written as 1e-7.
+    const locations = points
+      .map(({ lat, lng }) => `${lat.toFixed(6)},${lng.toFixed(6)}`)
+      .join(':');
+    const url = new URL(`${ROUTE_URL}/${locations}/json`);
+    url.searchParams.set('key', this.apiKey);
+    url.searchParams.set('traffic', 'true');
+    url.searchParams.set('travelMode', 'car');
+
+    const response = await this.fetchFn(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
+    if (!response.ok) {
+      const error = routeErrorSchema.safeParse(await response.json().catch(() => null));
+      if (error.success && UNREACHABLE.includes(error.data.detailedError.code)) return null;
+      throw new Error(`TomTom Routing responded with HTTP ${response.status}`);
+    }
+
+    const { legs } = routesSchema.parse(await response.json()).routes[0]!;
+    return toRoute({
+      legs: legs.map((leg) => leg.summary),
+      path: legs.flatMap((leg) =>
+        leg.points.map(({ latitude, longitude }) => ({ lat: latitude, lng: longitude })),
+      ),
+      trafficIncluded: true,
+      stopCount: points.length - 1,
+    });
+  }
+
+  async computeTravelTimes(from: Coordinates[], to: Coordinates[]) {
+    const url = new URL(MATRIX_URL);
+    url.searchParams.set('key', this.apiKey);
+
+    const response = await this.fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        origins: from.map(toPoint),
+        destinations: to.map(toPoint),
+        // With any other options TomTom refuses trips longer than about 400 km.
+        options: {
+          departAt: 'any',
+          traffic: 'historical',
+          routeType: 'fastest',
+          travelMode: 'car',
+        },
+      }),
+      signal: AbortSignal.timeout(MAPS_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`TomTom Matrix responded with HTTP ${response.status}`);
+
+    const cells = matrixSchema.parse(await response.json()).data.map((cell) => {
+      const errorCode = cell.detailedError?.innerError?.code;
+      // A failed calculation must not be mistaken for "no road goes there".
+      if (!cell.routeSummary && !UNREACHABLE.includes(errorCode ?? '')) {
+        throw new Error('TomTom could not fill the matrix');
+      }
+      return {
+        from: cell.originIndex,
+        to: cell.destinationIndex,
+        value: cell.routeSummary ?? null,
+      };
+    });
+    return toGrid(cells, from.length, to.length);
   }
 }

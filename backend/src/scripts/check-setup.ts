@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { env } from '../config/env.js';
 import { pool } from '../db/client.js';
+import { TomTomMapsProvider } from '../providers/maps/tomtom-maps-provider.js';
 
 /** Checks that each outside dependency really works. Never prints a key. */
 
@@ -46,9 +47,9 @@ async function callTomTom(path: string, query: Record<string, string> = {}) {
 }
 
 function checkBrowserKey(browserKey: string, serverKey: string) {
-  if (requireValue(browserKey) === process.env[serverKey]) {
-    throw new Error('It is the same as the server key');
-  }
+  const value = requireValue(browserKey);
+  if (value.includes('://')) throw new Error('It holds a website address, not a key');
+  if (value === process.env[serverKey]) throw new Error('It is the same as the server key');
   return 'filled in (open the app to confirm the map loads)';
 }
 
@@ -122,6 +123,16 @@ const checks: Check[] = [
     provider: 'tomtom',
     run: async () => {
       await callTomTom('/routing/1/calculateRoute/47.5615,-52.7126:47.5675,-52.7072/json');
+      return 'working';
+    },
+  },
+  {
+    name: 'TomTom Matrix Routing API',
+    fix: 'Allow Matrix Routing v2 API on the key in TOMTOM_SERVER_KEY.',
+    provider: 'tomtom',
+    run: async () => {
+      const maps = new TomTomMapsProvider(requireValue('TOMTOM_SERVER_KEY'));
+      await maps.computeTravelTimes([{ lat: 47.5615, lng: -52.7126 }], [{ lat: 47.5675, lng: -52.7072 }]);
       return 'working';
     },
   },

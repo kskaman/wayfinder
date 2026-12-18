@@ -15,6 +15,7 @@ export const errorCodeSchema = z.enum([
   'UNAUTHENTICATED',
   'NOT_FOUND',
   'RATE_LIMITED',
+  'NO_ROUTE',
   'MAPS_UNAVAILABLE',
   'INTERNAL_ERROR',
 ]);

@@ -1,4 +1,11 @@
-import type { DataSource, Place, PlaceSearchRequest } from '@wayfinder/shared';
+import type {
+  Coordinates,
+  DataSource,
+  Place,
+  PlaceSearchRequest,
+  Route,
+  RouteLeg,
+} from '@wayfinder/shared';
 
 /**
  * The only way the rest of the backend reaches map data. Nothing outside
@@ -7,4 +14,16 @@ import type { DataSource, Place, PlaceSearchRequest } from '@wayfinder/shared';
 export interface MapsProvider {
   readonly source: DataSource;
   searchPlaces(request: PlaceSearchRequest): Promise<Place[]>;
+
+  /**
+   * One driving route through every point, in the order given, using current traffic where
+   * the provider has it. null means no road connects them, which is not an outage.
+   */
+  computeRoute(points: Coordinates[]): Promise<Route | null>;
+
+  /**
+   * Typical driving time for every from/to pair, read as result[from][to]. Meant for
+   * comparing options cheaply, so it ignores current traffic. null means unreachable.
+   */
+  computeTravelTimes(from: Coordinates[], to: Coordinates[]): Promise<(RouteLeg | null)[][]>;
 }

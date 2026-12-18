@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TomTomMapsProvider } from '../../src/providers/maps/tomtom-maps-provider.js';
 
 const respondWith = (body: unknown, status = 200) =>
@@ -62,4 +62,72 @@ it('rejects malformed data instead of passing it on', async () => {
   const broken = { ...business, position: { lat: 'north', lon: -52.7 } };
   const provider = new TomTomMapsProvider('key', respondWith({ results: [broken] }));
   await expect(provider.searchPlaces({ query: 'mall' })).rejects.toThrow();
+});
+
+describe('routes', () => {
+  const a = { lat: 47.5, lng: -52.7 };
+  const b = { lat: 47.6, lng: -52.8 };
+  const leg = (metres: number, seconds: number) => ({
+    summary: { lengthInMeters: metres, travelTimeInSeconds: seconds },
+    points: [
+      { latitude: 47.5, longitude: -52.7 },
+      { latitude: 47.6, longitude: -52.8 },
+    ],
+  });
+
+  it('adds up the legs', async () => {
+    const fetchFn = respondWith({ routes: [{ legs: [leg(1000, 60), leg(2000, 120)] }] });
+    const route = await new TomTomMapsProvider('key', fetchFn).computeRoute([a, b, a]);
+
+    expect(route).toMatchObject({ distanceM: 3000, durationS: 180, trafficIncluded: true });
+    expect(route!.path[0]).toEqual(a);
+    expect(new URL(String(fetchFn.mock.calls[0]![0])).pathname).toContain(
+      '47.500000,-52.700000:47.600000,-52.800000:47.500000,-52.700000',
+    );
+  });
+
+  it('rejects a route with a missing leg', async () => {
+    const provider = new TomTomMapsProvider('key', respondWith({ routes: [{ legs: [leg(1, 1)] }] }));
+    await expect(provider.computeRoute([a, b, a])).rejects.toThrow('one leg per stop');
+  });
+
+  it('tells an impossible trip apart from a refused request', async () => {
+    const refuse = (code: string) =>
+      new TomTomMapsProvider('secret', respondWith({ detailedError: { code } }, 400));
+
+    expect(await refuse('NO_ROUTE_FOUND').computeRoute([a, b])).toBeNull();
+    const error = await refuse('INVALID_REQUEST').computeRoute([a, b]).catch((e: unknown) => e);
+    expect(String(error)).toContain('400');
+    expect(String(error)).not.toContain('secret');
+  });
+});
+
+describe('travel times', () => {
+  const points = [
+    { lat: 47.5, lng: -52.7 },
+    { lat: 47.6, lng: -52.8 },
+  ];
+  const cell = (originIndex: number, destinationIndex: number, rest: object) => ({
+    originIndex,
+    destinationIndex,
+    ...rest,
+  });
+  const summary = { routeSummary: { lengthInMeters: 500, travelTimeInSeconds: 50 } };
+  const failed = (code: string) => ({ detailedError: { innerError: { code } } });
+  const travelTimes = (data: object[]) =>
+    new TomTomMapsProvider('key', respondWith({ data })).computeTravelTimes(points, [points[0]!]);
+
+  it('places each cell by its index and marks unreachable pairs', async () => {
+    expect(await travelTimes([cell(1, 0, summary), cell(0, 0, failed('NO_ROUTE_FOUND'))])).toEqual([
+      [null],
+      [{ distanceM: 500, durationS: 50 }],
+    ]);
+  });
+
+  it('does not report a failed or missing calculation as unreachable', async () => {
+    await expect(
+      travelTimes([cell(0, 0, summary), cell(1, 0, failed('CELL_TIMEOUT'))]),
+    ).rejects.toThrow();
+    await expect(travelTimes([cell(0, 0, summary)])).rejects.toThrow('incomplete');
+  });
 });
