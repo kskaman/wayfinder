@@ -177,3 +177,5 @@ pnpm ai:stats                                              # speed, errors and c
 ## AI coding tools
 
 Built with help from Claude Code.
+#   w a y f i n d e r  
+ 
