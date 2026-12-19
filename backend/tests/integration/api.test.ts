@@ -18,6 +18,7 @@ const brokenMaps: MapsProvider = {
   source: 'tomtom',
   searchPlaces: fail,
   computeRoute: fail,
+  computeRoutes: fail,
   computeTravelTimes: fail,
 };
 
@@ -153,6 +154,19 @@ describe('directions', () => {
     expect(body.route.durationS).toBe(body.route.legs[0].durationS + body.route.legs[1].durationS);
   });
 
+  it('keeps to the given roads instead of the fastest ones', async () => {
+    const beside = { lat: 47.57, lng: -52.72 };
+    const fastest = (await getDirections({ origin, stops: [fuel, mall] })).body.route;
+    const roads = [
+      [origin, beside, fuel],
+      [fuel, mall],
+    ];
+    const { body } = await getDirections({ origin, stops: [fuel, mall], roads });
+    expect(body.route.path).toEqual([origin, beside, fuel, mall]);
+    expect(body.route.durationS).toBeGreaterThan(fastest.durationS);
+    expect(body.route.legs[1]).toEqual(fastest.legs[1]);
+  });
+
   it('says so when no road connects the places', async () => {
     const overseas = { lat: 51.5, lng: -0.12 };
     const { status, body } = await getDirections({ origin, stops: [overseas] });
@@ -165,6 +179,8 @@ describe('directions', () => {
     { origin, stops: Array(MAX_STOPS + 1).fill(fuel) },
     { origin: { lat: 91, lng: 0 }, stops: [fuel] },
     { origin, stops: [{ ...fuel, durationS: 5 }] },
+    { origin, stops: [fuel, mall], roads: [[origin, fuel]] },
+    { origin, stops: [fuel], roads: [Array(101).fill(fuel)] },
   ])('rejects invalid input %#', async (input) => {
     expect((await getDirections(input)).status).toBe(400);
   });

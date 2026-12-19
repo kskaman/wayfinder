@@ -28,11 +28,13 @@ export type PlanRequest = Pick<Problem, 'order' | 'maxDetour'> & {
 /** A plan with its real route. Its times and checks include current traffic. */
 export type RoutedPlan = { plan: Plan; route: Route };
 
-export type PlanResult = { optionsCompared: number } & (
-  | { outcome: 'planned'; option: RoutedPlan; runnerUp: RunnerUp | null }
-  /** Every option breaks at least one "must". */
-  | { outcome: 'conflict'; options: RoutedPlan[] }
-);
+export type PlanResult = { optionsCompared: number } &
+  /** The same plan by different roads, best first. Each one keeps every "must". */
+  (
+    | { outcome: 'planned'; options: [RoutedPlan, ...RoutedPlan[]]; runnerUp: RunnerUp | null }
+    /** Every option breaks at least one "must". */
+    | { outcome: 'conflict'; options: RoutedPlan[] }
+  );
 
 /** The grid is (origin + places) by (places + destination), so one place adds a row and a column. */
 const MAX_PLACES = Math.floor(Math.sqrt(MAX_TRAVEL_TIME_PAIRS)) - 1;
@@ -61,15 +63,16 @@ export class TripPlannerService {
       [...places, destination.place].map((place) => [place.placeId, place.location]),
     );
 
-    const addRoute = async (plan: Plan): Promise<RoutedPlan & { slowdown: number }> => {
-      const route = await this.directions.computeRoute([
-        origin,
-        ...plan.stops.map((stop) => locations.get(stop.placeId)!),
-      ]);
-      const slowdown = route.durationS / Math.max(1, typicalDrivingS(plan, typical));
-      const inTraffic = recheck(problem, plan, route.legs, slowDown(typical, slowdown));
-      return { plan: inTraffic, route, slowdown };
-    };
+    const pointsOf = (plan: Plan) => [
+      origin,
+      ...plan.stops.map((stop) => locations.get(stop.placeId)!),
+    ];
+    const slowdownOf = (plan: Plan, route: Route) =>
+      route.durationS / Math.max(1, typicalDrivingS(plan, typical));
+    const onRoute = (plan: Plan, route: Route, slowdown = slowdownOf(plan, route)): RoutedPlan => ({
+      plan: recheck(problem, plan, route.legs, slowDown(typical, slowdown)),
+      route,
+    });
 
     let slowdown = 1;
     let optionsCompared = 0;
@@ -80,15 +83,22 @@ export class TripPlannerService {
       optionsCompared = result.optionsCompared;
 
       if (result.outcome === 'conflict') {
-        const options = await Promise.all(result.alternatives.map(addRoute));
+        const options = await Promise.all(
+          result.alternatives.map(async (plan) =>
+            onRoute(plan, await this.directions.computeRoute(pointsOf(plan))),
+          ),
+        );
         return { outcome: 'conflict', options, optionsCompared };
       }
-      const routed = await addRoute(result.plan);
-      option = routed;
-      if (brokenMusts(routed.plan).length === 0) {
-        return { outcome: 'planned', option, runnerUp: result.runnerUp, optionsCompared };
+      const { plan, runnerUp } = result;
+      const [best, ...others] = await this.directions.computeRoutes(pointsOf(plan));
+      slowdown = slowdownOf(plan, best);
+      option = onRoute(plan, best);
+      if (keepsMusts(option)) {
+        // Judged by the traffic on the best route, so that a longer way counts as a detour.
+        const choices = others.map((route) => onRoute(plan, route, slowdown)).filter(keepsMusts);
+        return { outcome: 'planned', options: [option, ...choices], runnerUp, optionsCompared };
       }
-      slowdown = routed.slowdown;
     }
     // Still over a limit, so show the last plan with its real times instead of hiding it.
     return { outcome: 'conflict', options: [option!], optionsCompared };
@@ -109,6 +119,8 @@ export class TripPlannerService {
     return (from, to) => grid[rows.get(from)!]![columns.get(to)!]!;
   }
 }
+
+const keepsMusts = ({ plan }: RoutedPlan) => brokenMusts(plan).length === 0;
 
 function typicalDrivingS(plan: Plan, typical: TravelTimes) {
   const placeIds = [ORIGIN, ...plan.stops.map((stop) => stop.placeId)];

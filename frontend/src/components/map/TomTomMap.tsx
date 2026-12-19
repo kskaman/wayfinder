@@ -7,6 +7,8 @@ import {
   NavigationControl,
   setWorkerUrl,
   type GeoJSONSource,
+  type LineLayerSpecification,
+  type MapLayerMouseEvent,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -36,6 +38,8 @@ setWorkerUrl(workerUrl);
 
 const ROUTE_ID = 'route';
 const DRIVEN_ID = 'driven';
+const OTHERS_ID = 'other-routes';
+const OTHER_LAYERS = ['other-edge', 'other-line', 'other-touch'];
 const ROUTE_LAYERS = ['route-edge', 'route-line', 'route-slow'];
 
 function createLabel(className: string, text: string) {
@@ -84,7 +88,7 @@ function headingOf(from: Coordinates, to: Coordinates) {
 
 /** TomTom's map style, drawn with the open-source MapLibre library. */
 export default function TomTomMap(props: MapContent & { apiKey: string }) {
-  const { apiKey, points, route, vehicle, driven } = props;
+  const { apiKey, points, route, otherRoutes, onSelectRoute, vehicle, driven } = props;
   const isFollowing = vehicle !== undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   /** Set once the style has loaded, because lines cannot be drawn before that. */
@@ -142,7 +146,8 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
       if (isFollowing) return;
       if (points.length === 1) return void map.jumpTo({ center: first.location, zoom: 13 });
       const bounds = new LngLatBounds();
-      for (const location of [...points.map((point) => point.location), ...(route?.path ?? [])]) {
+      const paths = [route, ...(otherRoutes ?? [])].flatMap((shown) => shown?.path ?? []);
+      for (const location of [...points.map((point) => point.location), ...paths]) {
         bounds.extend(location);
       }
       map.fitBounds(bounds, { padding: FIT_PADDING_PX });
@@ -153,7 +158,7 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
       map.off('resize', showAll);
       markers.forEach((marker) => marker.remove());
     };
-  }, [map, points, route, isFollowing]);
+  }, [map, points, route, otherRoutes, isFollowing]);
 
   const vehicleRef = useRef<{ marker: Marker; pausedUntil: number; headingFrom?: Coordinates }>(
     undefined,
@@ -255,6 +260,51 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
     if (!map || !route || !driven) return;
     map.getSource<GeoJSONSource>(DRIVEN_ID)?.setData(toLine(driven));
   }, [map, route, isFollowing, driven]);
+
+  // Runs after the effect above, so the chosen route is there to go under.
+  useEffect(() => {
+    if (!map || !route || !otherRoutes?.length) return;
+    map.addSource(OTHERS_ID, {
+      type: 'geojson',
+      data: {
+        type: 'FeatureCollection',
+        features: otherRoutes.map(({ id, path }) => ({ ...toLine(path), properties: { id } })),
+      },
+    });
+    const [edge, line, touch] = OTHER_LAYERS as [string, string, string];
+    const addLine = (id: string, paint: LineLayerSpecification['paint']) =>
+      map.addLayer(
+        {
+          id,
+          type: 'line',
+          source: OTHERS_ID,
+          layout: { 'line-cap': 'round', 'line-join': 'round' },
+          paint,
+        },
+        ROUTE_LAYERS[0],
+      );
+    addLine(edge, { 'line-color': ROUTE_COLORS.edge, 'line-width': 8 });
+    addLine(line, { 'line-color': ROUTE_COLORS.other, 'line-width': 4 });
+    // Wide enough for a finger.
+    addLine(touch, { 'line-color': ROUTE_COLORS.edge, 'line-width': 28, 'line-opacity': 0 });
+
+    const select = ({ features }: MapLayerMouseEvent) =>
+      onSelectRoute?.(Number(features![0]!.properties.id));
+    const point = () => (map.getCanvas().style.cursor = 'pointer');
+    const unpoint = () => (map.getCanvas().style.cursor = '');
+    map.on('click', touch, select);
+    map.on('mouseenter', touch, point);
+    map.on('mouseleave', touch, unpoint);
+    return () => {
+      map.off('click', touch, select);
+      map.off('mouseenter', touch, point);
+      map.off('mouseleave', touch, unpoint);
+      if (!map.getLayer(touch)) return;
+      unpoint();
+      OTHER_LAYERS.forEach((id) => map.removeLayer(id));
+      map.removeSource(OTHERS_ID);
+    };
+  }, [map, route, otherRoutes, onSelectRoute, isFollowing]);
 
   return failed ? <MapLoadError /> : <div ref={containerRef} className="map-canvas h-full" />;
 }

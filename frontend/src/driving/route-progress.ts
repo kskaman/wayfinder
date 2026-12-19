@@ -1,4 +1,4 @@
-import type { Coordinates, Route } from '@wayfinder/shared';
+import { MAX_ROAD_POINTS, type Coordinates, type Route } from '@wayfinder/shared';
 
 /**
  * Works out how far along the route the driver is. Plain calculations, all in the browser, so
@@ -30,6 +30,8 @@ export type DriveRoute = {
   distancesM: number[];
   legs: { startM: number; endM: number; durationS: number }[];
   traffic: Route['traffic'];
+  /** The driver picked these roads, so a faster route must not replace them. */
+  isChosen?: boolean;
 };
 
 export type Progress = {
@@ -52,6 +54,8 @@ const ARRIVED_PIN_M = 60;
 const ARRIVED_PIN_ROAD_M = 300;
 /** Wide enough to walk around a parking lot without "leaving" the stop. */
 const LEFT_STOP_M = 250;
+/** Further from the chosen roads than this, the trip did not start where it was planned. */
+const JOIN_ROUTE_M = 250;
 /** The provider moves the start onto a road, so a parked car can look off the route. */
 const MOVED_M = 50;
 /** Looking nearby first avoids jumping ahead where a route passes the same place twice. */
@@ -153,6 +157,31 @@ export const pathUntil = (route: DriveRoute, alongM: number): Coordinates[] => [
   ...route.path.filter((_, i) => route.distancesM[i]! < alongM),
   pointAt(route, alongM),
 ];
+
+/** Where on its way to the next stop the driver is, or nothing if that is far from these roads. */
+export function joinRoute(
+  route: DriveRoute,
+  legIndex: number,
+  location: Coordinates,
+): Progress | undefined {
+  const { startM, endM } = route.legs[legIndex]!;
+  const { alongM, awayM } = nearestOnPath(route, location, startM, endM);
+  return awayM <= JOIN_ROUTE_M ? { ...START, legIndex, alongM } : undefined;
+}
+
+/** The roads still to drive, one line for each stop, with few enough points to send. */
+export function roadsAhead(route: DriveRoute, { legIndex, alongM }: Progress): Coordinates[][] {
+  return route.legs.slice(legIndex).map(({ startM, endM }) => {
+    const fromM = Math.max(startM, alongM);
+    const between = route.path.filter((_, i) => {
+      const distance = route.distancesM[i]!;
+      return distance > fromM && distance < endM;
+    });
+    const step = Math.ceil(between.length / (MAX_ROAD_POINTS - 2)) || 1;
+    const kept = between.filter((_, i) => i % step === 0);
+    return [pointAt(route, fromM), ...kept, pointAt(route, endM)];
+  });
+}
 
 export function reachStop(route: DriveRoute, progress: Progress, at: number): Progress {
   const isLast = progress.legIndex === route.legs.length - 1;

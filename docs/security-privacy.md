@@ -15,6 +15,7 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 | What the user types, and the places found | Same conversation, in memory | Same |
 | Session | Database: a random user ID and a hash of the cookie's token | 30 days from the first visit. Then both are deleted within about a day |
 | Saved trip: stop labels, deadline, visit lengths, accessible-parking needs, which stops are done (not when), status | Database | Until the user deletes it, or their session ends |
+| The route picked with the plan, if it is not the best one | The browser tab | Until the tab is closed |
 | Exact places of a trip: place ID and coordinates | Database | Until the trip ends, at most one day |
 | Measurements of AI calls: step, time, tokens, cost, error code | Database, with no user ID, text or location | No limit set yet |
 | Request log: time, method, path, status | Server output | Not written to a file by the app |
@@ -35,7 +36,7 @@ trips.
 | Company | Receives | Never receives |
 | --- | --- | --- |
 | Anthropic | The user's words, local time, names and addresses of places found, distance in whole kilometres, the current trip | Coordinates, user or session ID |
-| TomTom, from the server | Search words written by the model or the user, coordinates of the start and stops, position when a route is requested while driving | User or session ID, the conversation |
+| TomTom, from the server | Search words written by the model or the user, coordinates of the start and stops, position when a route is requested while driving, and the roads to keep to if the driver picked some | User or session ID, the conversation |
 | TomTom, from the browser | Map tile requests, which show the visitor's IP address and the area viewed | Trips or messages |
 
 If a user types their own address, it is part of their words and reaches Anthropic.

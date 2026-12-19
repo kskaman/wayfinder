@@ -1,4 +1,4 @@
-import type { SaveTripRequest, TripDetail } from '@wayfinder/shared';
+import type { Route, SaveTripRequest, TripDetail } from '@wayfinder/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { SIMULATED_SPEED } from '../../driving/position-sources';
@@ -22,12 +22,15 @@ type ActiveDriveProps = {
   nextNumber: number;
   /** Given for a simulated drive, which never changes the saved trip. */
   simulatedStart?: Start;
+  /** The roads picked with the plan. The drive keeps to them until the driver leaves them. */
+  chosenRoute?: Route;
   onStop: () => void;
 };
 
-export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDriveProps) {
+export function ActiveDrive(props: ActiveDriveProps) {
+  const { trip, simulatedStart, chosenRoute, onStop, ...first } = props;
   const navigate = useNavigate();
-  const drive = useDrive(first.stops, first.nextNumber, simulatedStart?.location);
+  const drive = useDrive({ ...first, simulatedStart: simulatedStart?.location, chosenRoute });
   const { session, setPaused } = drive;
   const { mutate: updateTrip, ...update } = useUpdateTrip();
   const changeTrip = useChangeTrip();

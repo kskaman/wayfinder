@@ -1,10 +1,12 @@
 import type { Coordinates, Route } from '@wayfinder/shared';
 import {
   estimate,
+  joinRoute,
   leaveStop,
   measureRoute,
   OFF_ROUTE_FIXES,
   reachStop,
+  roadsAhead,
   START,
   updateProgress,
   type DriveRoute,
@@ -32,7 +34,19 @@ export type DriveState = {
   change?: { reason: 'left_route' | 'new_times'; arriveAt: number; laterByS: number };
 };
 
-export type GetRoute = (origin: Coordinates, stops: DriveStop[]) => Promise<Route>;
+/** With `roads`, the route keeps to them instead of looking for the fastest ones. */
+export type GetRoute = (
+  origin: Coordinates,
+  stops: DriveStop[],
+  roads?: Coordinates[][],
+) => Promise<Route>;
+
+type SessionOptions = {
+  nextNumber?: number;
+  /** A route past all stops that the driver picked before the drive. */
+  chosenRoute?: Route;
+  now?: () => number;
+};
 
 /** Above this, the position is too vague to say whether the driver left the route. */
 const WEAK_SIGNAL_M = 100;
@@ -48,13 +62,17 @@ export class DriveSession {
   private state: DriveState;
   private readonly listeners = new Set<() => void>();
   private lastRequestAt = -Infinity;
+  private readonly now: () => number;
+  /** Only for the first request. After that, the current route says whether it was chosen. */
+  private chosenRoute?: Route;
 
   constructor(
     stops: DriveStop[],
     private readonly getRoute: GetRoute,
-    nextNumber = 1,
-    private readonly now: () => number = Date.now,
+    { nextNumber = 1, chosenRoute, now = Date.now }: SessionOptions = {},
   ) {
+    this.now = now;
+    this.chosenRoute = chosenRoute;
     this.state = {
       stops,
       nextNumber,
@@ -156,7 +174,9 @@ export class DriveSession {
     this.lastRequestAt = this.now();
     this.update({ isFindingRoute: true });
     try {
-      const route = measureRoute(origin, stops, await this.getRoute(origin, stops));
+      const roads = reason === 'new_times' ? this.chosenRoads(origin) : undefined;
+      const found = await this.getRoute(origin, stops, roads);
+      const route = { ...measureRoute(origin, stops, found), isChosen: roads !== undefined };
       const { progress, nextNumber } = this.state;
       // A stop was reached, or the trip was changed, while this route was being made.
       const isOutdated =
@@ -175,6 +195,17 @@ export class DriveSession {
         routeError: error instanceof Error ? error.message : 'Routes are unavailable right now.',
       });
     }
+  }
+
+  /** The rest of the roads the driver picked. Leaving them once gives them up. */
+  private chosenRoads(origin: Coordinates) {
+    const { route, progress, stops, nextNumber } = this.state;
+    if (route) return route.isChosen ? roadsAhead(route, progress) : undefined;
+    if (!this.chosenRoute) return undefined;
+    const chosen = measureRoute(origin, stops, this.chosenRoute);
+    this.chosenRoute = undefined;
+    const joined = joinRoute(chosen, nextNumber - 1, origin);
+    return joined && roadsAhead(chosen, joined);
   }
 
   private useRoute(route: DriveRoute, reason: 'left_route' | 'new_times'): Partial<DriveState> {

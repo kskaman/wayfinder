@@ -7,6 +7,7 @@ import type {
   ManualPlanRequest,
   Place,
   PlanCheck,
+  PlanOption,
   PlanRequestBody,
   PlanResponse,
   SaveTripRequest,
@@ -281,13 +282,14 @@ export class PlanService {
       conversation.offer = { options, arriveBy: deadline };
       return { ...common, outcome: 'conflict', options };
     }
-    const option = toOption(result.option);
+    const [best, ...others] = result.options;
+    const options: [PlanOption, ...PlanOption[]] = [toOption(best), ...others.map(toOption)];
     const { runnerUp } = result;
-    conversation.offer = { options: [option], arriveBy: deadline };
+    conversation.offer = { options, arriveBy: deadline };
     return {
       ...common,
       outcome: 'planned',
-      options: [option],
+      options,
       runnerUp: runnerUp && {
         itinerary: toItinerary(runnerUp.plan),
         laterByS: runnerUp.laterByS,

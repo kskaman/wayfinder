@@ -141,6 +141,10 @@ POST /api/v1/directions
 
 With TomTom, `traffic` holds the delay in seconds and the slow parts of the path.
 
+To keep to roads that the driver picked, add `roads`: one line of 2 to 100 points for each stop, taken
+from the `path` of an earlier route. The answer follows them with current travel times, even if other
+roads are faster.
+
 ## Plans
 
 ### From a sentence
@@ -233,6 +237,8 @@ The answer has one of three outcomes.
 }
 ```
 
+- `options` starts with the best route. Up to two more have the same stops by other roads, each with its
+  own times and `planId`. A road that would break a must is left out.
 - `checks` says how each limit turned out: `met`, `not_confirmed` or `not_met`.
 - `cannotVerify` lists wishes that no data can confirm, such as "quiet".
 - `visitAssumed` marks visit lengths that are our own estimate.

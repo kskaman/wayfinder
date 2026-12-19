@@ -48,6 +48,7 @@ and labels above facts 12 px capitals with an icon.
 | Chip | One short status |
 | Stop line | Finished stops are checked. The line is solid where driven and dashed ahead |
 | Route update | Orange card in the sheet, saying what changed and the new arrival time |
+| Route choice | Up to three tiles in a row: name, driving time, distance. The others are grey lines on the map, and a tap selects one |
 | Map route | Orange when planned. While driving: orange behind the car, dark dashes ahead, red where slow |
 | Map pins | Number matches the list, with the name beside it |
 

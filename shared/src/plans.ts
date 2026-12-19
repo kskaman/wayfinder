@@ -127,7 +127,8 @@ export const planResponseSchema = z.discriminatedUnion('outcome', [
   }),
   solvedBase.extend({
     outcome: z.literal('planned'),
-    options: z.tuple([planOptionSchema]),
+    /** The same stops by different roads. The first is the one we suggest. */
+    options: z.tuple([planOptionSchema], planOptionSchema),
     /** The second choice and how much later it would arrive, to explain the first. */
     runnerUp: z.object({ itinerary: itinerarySchema, laterByS: z.number() }).nullable(),
   }),

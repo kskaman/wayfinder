@@ -1,4 +1,4 @@
-import type { Coordinates, Route } from '@wayfinder/shared';
+import { MAX_ROAD_POINTS, type Coordinates, type Route } from '@wayfinder/shared';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriveSession } from '../src/driving/drive-session';
 import { simulateDrive } from '../src/driving/position-sources';
@@ -7,6 +7,7 @@ import {
   estimate,
   measureRoute,
   pathUntil,
+  roadsAhead,
   START,
   updateProgress,
   type DriveStop,
@@ -41,11 +42,37 @@ function straightRoute(origin: Coordinates, stops: DriveStop[], slowdown = 1): R
   };
 }
 
+/** A route along these lines, with one leg for each. */
+function routeAlong(roads: Coordinates[][]): Route {
+  const legs = roads.map((road) => {
+    const meters = road.slice(1).reduce((sum, to, i) => sum + distanceM(road[i]!, to), 0);
+    return { distanceM: Math.round(meters), durationS: Math.round(meters / 10) };
+  });
+  return {
+    path: [roads[0]![0]!, ...roads.flatMap((road) => road.slice(1))],
+    legs,
+    distanceM: legs.reduce((sum, leg) => sum + leg.distanceM, 0),
+    durationS: legs.reduce((sum, leg) => sum + leg.durationS, 0),
+    traffic: null,
+  };
+}
+/** Around the north to the gas station, instead of straight there. */
+const northRoad = routeAlong([
+  [at(0), at(0, 1000), at(2000, 1000), gas.location],
+  [gas.location, mall.location],
+]);
+
 /** A drive whose clock and route service are controlled by the test. */
-async function startDrive(stops = [gas, mall]) {
+async function startDrive({
+  from = at(0),
+  chosenRoute,
+}: { from?: Coordinates; chosenRoute?: Route } = {}) {
+  const stops = [gas, mall];
   let clock = 0;
-  const getRoute = vi.fn(async (origin: Coordinates, to: DriveStop[]) => straightRoute(origin, to));
-  const session = new DriveSession(stops, getRoute, 1, () => clock);
+  const getRoute = vi.fn(async (origin: Coordinates, to: DriveStop[], roads?: Coordinates[][]) =>
+    roads ? routeAlong(roads) : straightRoute(origin, to),
+  );
+  const session = new DriveSession(stops, getRoute, { chosenRoute, now: () => clock });
   const move = async (location: Coordinates, { accuracyM = 5, afterS = 1 } = {}) => {
     clock += afterS * 1000;
     session.onFix({ location, accuracyM, at: clock });
@@ -53,7 +80,7 @@ async function startDrive(stops = [gas, mall]) {
     await Promise.resolve();
     return session.getState();
   };
-  await move(at(0));
+  await move(from);
   expect(getRoute).toHaveBeenCalledTimes(1);
   return { session, getRoute, move };
 }
@@ -92,7 +119,7 @@ it('plans again from the current position after a wrong turn, to the stops that 
 
   const state = await move(at(1000, 300));
   expect(getRoute).toHaveBeenCalledTimes(2);
-  expect(getRoute).toHaveBeenLastCalledWith(at(1000, 300), [gas, mall]);
+  expect(getRoute).toHaveBeenLastCalledWith(at(1000, 300), [gas, mall], undefined);
   expect(state.change?.reason).toBe('left_route');
 });
 
@@ -148,12 +175,7 @@ it('does not count a stop as reached while the road there is still long', async 
   const path = [origin, at(2000), at(2000, 30), at(1000, 30)];
   const route = { distanceM: 3030, durationS: 303, traffic: null, path };
   const legs = [{ distanceM: 3030, durationS: 303 }];
-  const session = new DriveSession(
-    [stop],
-    async () => ({ ...route, legs }),
-    1,
-    () => 0,
-  );
+  const session = new DriveSession([stop], async () => ({ ...route, legs }), { now: () => 0 });
   session.onFix({ location: origin, accuracyM: 5, at: 0 });
   await Promise.resolve();
   await Promise.resolve();
@@ -195,6 +217,45 @@ it('ignores a route that arrives after the driver reached the stop', async () =>
   await new Promise((resolve) => setTimeout(resolve));
   expect(session.getState().route).toBe(route);
   expect(session.getState().progress.phase).toBe('at_stop');
+});
+
+it('keeps to the roads the driver picked, also when it checks travel times again', async () => {
+  const { move, getRoute, session } = await startDrive({ chosenRoute: northRoad });
+  expect(session.getState().route!.path).toContainEqual(at(0, 1000));
+
+  await move(at(0, 500));
+  await move(at(200, 1000), { afterS: 301 });
+  expect(getRoute).toHaveBeenCalledTimes(2);
+  const [toGas, toMall] = getRoute.mock.lastCall![2]!;
+  // Only what is left of them.
+  expect(distanceM(toGas![0]!, at(200, 1000))).toBeLessThan(5);
+  expect(toGas).toContainEqual(at(2000, 1000));
+  expect(distanceM(toMall!.at(-1)!, mall.location)).toBeLessThan(5);
+  expect(session.getState().route!.isChosen).toBe(true);
+});
+
+it('gives up the picked roads once the driver leaves them', async () => {
+  const { move, getRoute, session } = await startDrive({ chosenRoute: northRoad });
+  await move(at(0, 500), { afterS: 60 });
+  for (const east of [100, 200, 300]) await move(at(east, 500));
+  expect(getRoute).toHaveBeenLastCalledWith(at(300, 500), [gas, mall], undefined);
+  expect(session.getState().route!.isChosen).toBe(false);
+  await move(at(310, 490), { afterS: 301 });
+  expect(getRoute.mock.lastCall![2]).toBeUndefined();
+});
+
+it('takes the best route when the drive starts far from the picked one', async () => {
+  const { getRoute } = await startDrive({ from: at(1000, -900), chosenRoute: northRoad });
+  expect(getRoute.mock.lastCall![2]).toBeUndefined();
+});
+
+it('sends few points, even for long roads', () => {
+  const winding = Array.from({ length: 3000 }, (_, i) => at(i, (i % 2) * 5));
+  const route = measureRoute(winding[0]!, [mall], routeAlong([winding]));
+  const [road] = roadsAhead(route, START);
+  expect(road!.length).toBeLessThanOrEqual(MAX_ROAD_POINTS);
+  expect(road![0]).toEqual(winding[0]);
+  expect(distanceM(road!.at(-1)!, winding.at(-1)!)).toBeLessThan(5);
 });
 
 afterEach(() => void vi.useRealTimers());

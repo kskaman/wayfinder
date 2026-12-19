@@ -134,6 +134,41 @@ describe('routes', () => {
     );
   });
 
+  it('asks for other roads in the same request, best first', async () => {
+    const summary = { trafficDelayInSeconds: 0 };
+    const routes = [60, 90, 120].map((seconds) => ({ legs: [leg(1000, seconds)], summary }));
+    const fetchFn = respondWith({ routes });
+    const found = await new TomTomMapsProvider('key', fetchFn).computeRoutes([a, b]);
+
+    expect(found.map((route) => route.durationS)).toEqual([60, 90, 120]);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetchFn.mock.calls[0]![0]));
+    expect(url.searchParams.get('maxAlternatives')).toBe('2');
+  });
+
+  it('keeps to chosen roads, with the stops as positions along them', async () => {
+    const summary = { trafficDelayInSeconds: 0 };
+    const fetchFn = respondWith({ routes: [{ legs: [leg(1, 1), leg(1, 1)], summary }] });
+    const c = { lat: 47.7, lng: -52.9 };
+    const roads = [
+      [a, c, b],
+      [b, a],
+    ];
+    await new TomTomMapsProvider('key', fetchFn).computeRoute([a, b, a], roads);
+
+    const [url, init] = fetchFn.mock.calls[0]!;
+    // TomTom refuses stops in the address together with roads to keep to.
+    expect(new URL(String(url)).pathname).toContain(
+      '/47.500000,-52.700000:47.500000,-52.700000/json',
+    );
+    const body = JSON.parse(String(init!.body));
+    expect(body.supportingPoints).toHaveLength(5);
+    expect(body.supportingPoints[1]).toEqual({ latitude: 47.7, longitude: -52.9 });
+    expect(body.pointWaypoints).toEqual([
+      { waypointSourceType: 'USER_DEFINED', supportingPointIndex: 2 },
+    ]);
+  });
+
   it('rejects a route with a missing leg', async () => {
     const provider = new TomTomMapsProvider(
       'key',

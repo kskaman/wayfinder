@@ -26,11 +26,23 @@ export const routeSchema = routeLegSchema.extend({
 });
 export type Route = z.infer<typeof routeSchema>;
 
-export const directionsRequestSchema = z.strictObject({
-  origin: coordinatesSchema,
-  /** In travel order. The last one is the destination. */
-  stops: z.array(coordinatesSchema).min(1).max(MAX_STOPS),
-});
+/** Enough to tell two roads apart, and small enough to send. */
+export const MAX_ROAD_POINTS = 100;
+
+export const directionsRequestSchema = z
+  .strictObject({
+    origin: coordinatesSchema,
+    /** In travel order. The last one is the destination. */
+    stops: z.array(coordinatesSchema).min(1).max(MAX_STOPS),
+    /**
+     * Keeps to these roads instead of looking for the fastest ones: one line for each stop,
+     * taken from a route that this API returned.
+     */
+    roads: z.array(z.array(coordinatesSchema).min(2).max(MAX_ROAD_POINTS)).optional(),
+  })
+  .refine(({ stops, roads }) => !roads || roads.length === stops.length, {
+    message: 'Send one road for each stop',
+  });
 export type DirectionsRequest = z.infer<typeof directionsRequestSchema>;
 
 export const directionsResponseSchema = z.object({

@@ -1,4 +1,4 @@
-import type { SaveTripRequest } from '@wayfinder/shared';
+import type { PlanOption, SaveTripRequest } from '@wayfinder/shared';
 import { Navigation } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import { useSaveTrip } from '../../hooks/useTrips';
@@ -6,19 +6,29 @@ import type { Start } from '../location/StartPoint';
 import { Button, ButtonLink } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 
-type SaveTripProps = { request: SaveTripRequest; start?: Start; disabled: boolean };
+type SaveTripProps = {
+  request: SaveTripRequest;
+  start?: Start;
+  /** Given when the user picked other roads than the best ones. They are not saved with the trip. */
+  chosen?: PlanOption;
+  disabled: boolean;
+};
+
+/** Handed to the drive page. It stays with that page when it is reloaded. */
+export type DriveLinkState = { start?: Start; chosen?: PlanOption };
 
 /** Stays in view below a long plan. */
 const BAR = 'sticky bottom-0 -mx-1 space-y-3 bg-panel px-1 py-3';
 
 /** Nothing is stored until one of these is pressed. Starting a trip saves it first. */
-export function SaveTrip({ request, start, disabled }: SaveTripProps) {
+export function SaveTrip({ request, start, chosen, disabled }: SaveTripProps) {
+  const state: DriveLinkState = { start, chosen };
   const save = useSaveTrip();
   const navigate = useNavigate();
 
   const startNow = () =>
     save.mutate(request, {
-      onSuccess: ({ id }) => void navigate(`/trips/${id}/drive`, { state: { start } }),
+      onSuccess: ({ id }) => void navigate(`/trips/${id}/drive`, { state }),
     });
 
   if (save.isSuccess) {
@@ -34,7 +44,7 @@ export function SaveTrip({ request, start, disabled }: SaveTripProps) {
           variant="go"
           className="w-full"
           to={`/trips/${save.data.id}/drive`}
-          state={{ start }}
+          state={state}
         >
           Start trip
         </ButtonLink>

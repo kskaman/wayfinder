@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Place, PlanCheck, PlanOption, PlanResponse } from '@wayfinder/shared';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PlanPage } from '../src/pages/PlanPage';
 import { describeTraffic } from '../src/utils/plan-text';
@@ -97,12 +97,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+let drivePageState: unknown;
+function DrivePageStub() {
+  drivePageState = useLocation().state;
+  return <p>Drive page</p>;
+}
+
 async function ask(text: string, ...answers: Response[]) {
   replies = answers;
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
-        <PlanPage />
+        <Routes>
+          <Route path="/" element={<PlanPage />} />
+          <Route path="/trips/:tripId/drive" element={<DrivePageStub />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -126,6 +135,37 @@ it('shows the plan with what is not confirmed, and saves only after confirmation
     path: '/trips',
     body: { conversationId: uuid(1), planId: uuid(2) },
   });
+});
+
+it('offers other roads to the same stops, and starts the trip on the one picked', async () => {
+  const slower = option(uuid(3), []);
+  slower.itinerary = { ...slower.itinerary, drivingS: 1560, distanceM: 5200 };
+  slower.itinerary.stops = [
+    { ...slower.itinerary.stops[0]!, arriveAt: '2026-12-18T20:26:00.000Z' },
+  ];
+  const trip = { id: uuid(5), status: 'confirmed', arriveBy: null, createdAt: departAt, stops: [] };
+  await ask(
+    'Take me to the mall',
+    Response.json({ ...planned, options: [option(uuid(2), []), slower] }),
+    Response.json(trip, { status: 201 }),
+  );
+
+  const best = await screen.findByRole('radio', { name: /Best ?20 min ?4.1 km/ });
+  expect((best as HTMLInputElement).checked).toBe(true);
+  const arrival = screen.getByText(/^Arrive /).textContent;
+  await userEvent.click(screen.getByRole('radio', { name: /Route 2 ?26 min ?5.2 km/ }));
+  expect(screen.getByText(/^Arrive /).textContent).not.toBe(arrival);
+
+  await userEvent.click(screen.getByRole('button', { name: 'Start trip now' }));
+  await screen.findByText('Drive page');
+  expect(sent[1]!.body.planId).toBe(uuid(3));
+  expect(drivePageState).toMatchObject({ chosen: { planId: uuid(3) } });
+});
+
+it('shows no choice when there is only one route', async () => {
+  await ask('Take me to the mall', Response.json(planned));
+  await screen.findByText(/^Arrive /);
+  expect(screen.queryByText('Choose a route')).toBeNull();
 });
 
 it('answers a question with the ID of a place, never its name', async () => {

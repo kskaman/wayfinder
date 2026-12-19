@@ -126,6 +126,11 @@ While driving, the browser itself works out progress, arrival times and wrong tu
 position to the server only to get a route: at the start, after leaving the route, and about every
 five minutes for new travel times. The position is never stored.
 
+A plan shows up to three routes past the same stops. Tap one in the list or on the map. The drive keeps
+to it until you leave it, and then takes the best route. A route that would miss your deadline is not
+offered. The choice belongs to starting the trip from the plan, so a trip opened from the history takes
+the best route at that time.
+
 To try it at a desk, plan a trip, press **Start trip now**, then **Start simulated drive**. The simulated
 car can take a wrong turn. It never changes the saved trip.
 

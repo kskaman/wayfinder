@@ -75,6 +75,22 @@ describe('planning by text', () => {
     });
   });
 
+  it('lets the user save a trip by another road, with the same stops', async () => {
+    const { agent, plan } = await setUp([[geocode('the mall')], [propose('p1')]]);
+    const body = await plan('Take me to the mall');
+    if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
+    const [best, other] = body.options;
+    expect(other!.route.path).not.toEqual(best.route.path);
+    expect(Date.parse(other!.itinerary.stops[0]!.arriveAt)).toBeGreaterThan(
+      Date.parse(best.itinerary.stops[0]!.arriveAt),
+    );
+    const saved = await agent
+      .post('/api/v1/trips')
+      .send({ conversationId: body.conversationId, planId: other!.planId })
+      .expect(201);
+    expect(saved.body.stops.at(-1).placeId).toBe(best.itinerary.stops[0]!.place.placeId);
+  });
+
   it('explains a conflict with alternatives', async () => {
     const { plan } = await setUp([
       [geocode('the mall'), search('gas')],

@@ -9,6 +9,7 @@ import { ItineraryCard } from '../components/plan/ItineraryCard';
 import { ManualPlanner } from '../components/plan/ManualPlanner';
 import { QuestionCard } from '../components/plan/QuestionCard';
 import { RequestForm } from '../components/plan/RequestForm';
+import { RoutePicker } from '../components/plan/RoutePicker';
 import { SaveTrip } from '../components/plan/SaveTrip';
 import { Button } from '../components/ui/Button';
 import { Notice } from '../components/ui/Notice';
@@ -52,6 +53,12 @@ export function PlanPage() {
   const trip = response && response.outcome !== 'question' ? response : undefined;
   const option = trip?.options[selected];
   const points = useMemo(() => listPoints(start, option), [start, option]);
+  const otherRoutes = useMemo(() => {
+    if (trip?.outcome !== 'planned') return undefined;
+    return trip.options
+      .map(({ route }, id) => ({ id, path: route.path }))
+      .filter(({ id }) => id !== selected);
+  }, [trip, selected]);
 
   // The answer is at the top, above the form. The large margin stops the scroll at the very top,
   // where the map can be seen too.
@@ -85,7 +92,7 @@ export function PlanPage() {
   };
 
   return (
-    <MapLayout map={{ points, route: option?.route }}>
+    <MapLayout map={{ points, route: option?.route, otherRoutes, onSelectRoute: setSelected }}>
       <h1 className={response ? 'sr-only' : 'text-3xl font-semibold'}>Plan a trip</h1>
 
       {response?.outcome === 'question' && (
@@ -103,6 +110,9 @@ export function PlanPage() {
           {trip.outcome === 'conflict' && (
             <CompromisePicker options={trip.options} selected={selected} onSelect={setSelected} />
           )}
+          {trip.outcome === 'planned' && trip.options.length > 1 && (
+            <RoutePicker options={trip.options} selected={selected} onSelect={setSelected} />
+          )}
           <ItineraryCard
             option={option}
             departAt={trip.departAt}
@@ -115,9 +125,11 @@ export function PlanPage() {
           )}
           <SourceLabel source={trip.source} />
           <SaveTrip
-            key={option.planId}
+            // Another road is still the same trip, so it must not be saved twice.
+            key={trip.outcome === 'planned' ? trip.options[0].planId : option.planId}
             disabled={request.isPending}
             start={start}
+            chosen={trip.outcome === 'planned' && selected > 0 ? option : undefined}
             request={{ conversationId: trip.conversationId, planId: option.planId }}
           />
         </div>

@@ -30,6 +30,8 @@ export const CACHE_WRITE_FACTOR = 1.25;
 
 export const MAPS_TIMEOUT_MS = 5_000;
 export const MAX_PLACE_RESULTS = 5;
+/** The suggested route and the other roads to choose from. */
+export const MAX_ROUTE_CHOICES = 3;
 /** Providers charge for every from/to pair, so this caps what one plan can cost. */
 export const MAX_TRAVEL_TIME_PAIRS = 25;
 /**

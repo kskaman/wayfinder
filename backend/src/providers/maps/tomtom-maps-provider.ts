@@ -6,7 +6,7 @@ import {
   type Route,
 } from '@wayfinder/shared';
 import { z } from 'zod';
-import { MAPS_TIMEOUT_MS, MAX_PLACE_RESULTS } from '../../config/constants.js';
+import { MAPS_TIMEOUT_MS, MAX_PLACE_RESULTS, MAX_ROUTE_CHOICES } from '../../config/constants.js';
 import { fromLocalTime } from '../../utils/local-time.js';
 import type { MapsProvider } from './maps-provider.js';
 import { toGrid, toRoute } from './route-utils.js';
@@ -107,7 +107,24 @@ function toOpenPeriods(poi: z.infer<typeof searchSchema>['results'][number]['poi
   }));
 }
 
-const toPoint = ({ lat, lng }: Coordinates) => ({ point: { latitude: lat, longitude: lng } });
+const toLatLong = ({ lat, lng }: Coordinates) => ({ latitude: lat, longitude: lng });
+const toPoint = (location: Coordinates) => ({ point: toLatLong(location) });
+
+/** Asks for the route along these roads. Each road ends at a stop, except the last one. */
+function keepTo(roads: Coordinates[][]) {
+  const stopIndexes = roads
+    .slice(0, -1)
+    .map((_, i) => roads.slice(0, i + 1).reduce((sum, road) => sum + road.length, 0) - 1);
+  return {
+    supportingPoints: roads.flat().map(toLatLong),
+    ...(stopIndexes.length && {
+      pointWaypoints: stopIndexes.map((supportingPointIndex) => ({
+        waypointSourceType: 'USER_DEFINED',
+        supportingPointIndex,
+      })),
+    }),
+  };
+}
 
 export class TomTomMapsProvider implements MapsProvider {
   readonly source = 'tomtom';
@@ -149,37 +166,61 @@ export class TomTomMapsProvider implements MapsProvider {
     );
   }
 
-  async computeRoute(points: Coordinates[]): Promise<Route | null> {
+  async computeRoute(points: Coordinates[], roads?: Coordinates[][]): Promise<Route | null> {
+    const [route] = await this.requestRoutes(points, { roads });
+    return route ?? null;
+  }
+
+  computeRoutes(points: Coordinates[]): Promise<Route[]> {
+    return this.requestRoutes(points, { alternatives: MAX_ROUTE_CHOICES - 1 });
+  }
+
+  private async requestRoutes(
+    points: Coordinates[],
+    { alternatives = 0, roads }: { alternatives?: number; roads?: Coordinates[][] },
+  ): Promise<Route[]> {
+    // With roads to keep to, TomTom wants the stops as positions along them.
+    const ends = roads ? [points[0]!, points.at(-1)!] : points;
     // Fixed decimals, because a tiny number would otherwise be written as 1e-7.
-    const locations = points.map(({ lat, lng }) => `${lat.toFixed(6)},${lng.toFixed(6)}`).join(':');
+    const locations = ends.map(({ lat, lng }) => `${lat.toFixed(6)},${lng.toFixed(6)}`).join(':');
     const url = new URL(`${ROUTE_URL}/${locations}/json`);
     url.searchParams.set('key', this.apiKey);
     url.searchParams.set('traffic', 'true');
     url.searchParams.set('travelMode', 'car');
     url.searchParams.set('sectionType', 'traffic');
+    if (alternatives) url.searchParams.set('maxAlternatives', String(alternatives));
 
-    const response = await this.fetchFn(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
+    const response = await this.fetchFn(url, {
+      ...(roads && {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(keepTo(roads)),
+      }),
+      signal: AbortSignal.timeout(MAPS_TIMEOUT_MS),
+    });
     if (!response.ok) {
       const error = routeErrorSchema.safeParse(await response.json().catch(() => null));
-      if (error.success && UNREACHABLE.includes(error.data.detailedError.code)) return null;
+      if (error.success && UNREACHABLE.includes(error.data.detailedError.code)) return [];
       throw new Error(`TomTom Routing responded with HTTP ${response.status}`);
     }
 
-    const { legs, summary, sections } = routesSchema.parse(await response.json()).routes[0]!;
-    return toRoute({
-      legs: legs.map((leg) => leg.summary),
-      path: legs.flatMap((leg) =>
-        leg.points.map(({ latitude, longitude }) => ({ lat: latitude, lng: longitude })),
-      ),
-      traffic: {
-        delayS: Math.round(summary.trafficDelayInSeconds),
-        slowParts: sections.map(({ startPointIndex, endPointIndex }) => ({
-          from: startPointIndex,
-          to: endPointIndex,
-        })),
-      },
-      stopCount: points.length - 1,
-    });
+    const { routes } = routesSchema.parse(await response.json());
+    return routes.map(({ legs, summary, sections }) =>
+      toRoute({
+        legs: legs.map((leg) => leg.summary),
+        path: legs.flatMap((leg) =>
+          leg.points.map(({ latitude, longitude }) => ({ lat: latitude, lng: longitude })),
+        ),
+        traffic: {
+          delayS: Math.round(summary.trafficDelayInSeconds),
+          slowParts: sections.map(({ startPointIndex, endPointIndex }) => ({
+            from: startPointIndex,
+            to: endPointIndex,
+          })),
+        },
+        stopCount: points.length - 1,
+      }),
+    );
   }
 
   async computeTravelTimes(from: Coordinates[], to: Coordinates[]) {

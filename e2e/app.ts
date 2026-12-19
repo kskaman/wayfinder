@@ -28,9 +28,9 @@ class TestMaps extends SimulatedMapsProvider {
     return super.computeTravelTimes(from, to);
   }
 
-  override async computeRoute(points: Coordinates[]) {
+  override async computeRoute(points: Coordinates[], roads?: Coordinates[][]) {
     this.checkIsUp();
-    return super.computeRoute(points);
+    return super.computeRoute(points, roads);
   }
 
   private checkIsUp() {

@@ -411,6 +411,30 @@ it('keeps driving, and says so, when a finished stop cannot be saved', async () 
   expect(screen.getByText('Next stop')).toBeTruthy();
 }, 10_000);
 
+it('starts on the roads picked with the plan, but not after the trip was changed', async () => {
+  const [chosen] = (changedPlan as Extract<PlanResponse, { outcome: 'planned' }>).options;
+  addStop('pharmacy');
+  trip.stops[2]!.placeId = 'mall';
+  open({ chosen });
+  await press('Start driving');
+  await screen.findByText('Finding your position…');
+  await moveTo(start);
+  await screen.findByText('Next stop');
+  const [{ roads }] = bodiesTo('/directions') as [{ roads: (typeof mall)[][] }];
+  expect(roads).toHaveLength(2);
+  expect(roads[0]![0]).toEqual(start);
+  cleanup();
+
+  sent = [];
+  trip.stops[1]!.placeId = 'another pharmacy';
+  open({ chosen });
+  await press('Continue driving');
+  await screen.findByText('Finding your position…');
+  await moveTo(start);
+  await screen.findByText('Next stop');
+  expect(bodiesTo('/directions')).toEqual([{ origin: start, stops: [pharmacy, mall] }]);
+});
+
 it('waits for an answer in a simulated drive, and leaves the saved trip alone', async () => {
   durationS = 5;
   addStop('gas');

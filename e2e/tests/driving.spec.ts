@@ -127,6 +127,32 @@ test('starts a trip straight from the plan, and saves it once', async ({ page, s
   expect(trips).toMatchObject([{ status: 'active' }]);
 });
 
+test('drives the road that the user picked, until the trip is opened from the history', async ({
+  page,
+  startApp,
+}) => {
+  const { url } = await startApp(planGasAndMall);
+  await askFor(page, url, 'Take me to the mall within 90 minutes, and stop for gas');
+  await expect(page.getByRole('radio', { name: /^Best/ })).toBeChecked();
+  await page.getByText('Route 2').click();
+  await expect(page.getByRole('radio', { name: /^Route 2/ })).toBeChecked();
+
+  const sentRoads = async () => {
+    const request = page.waitForRequest(/\/directions$/);
+    await page.getByRole('button', { name: /^(Start|Continue) driving$/ }).click();
+    const response = (await (await request).response())!;
+    expect(response.status()).toBe(200);
+    return (await request).postDataJSON().roads;
+  };
+  await press(page, 'Start trip now');
+  expect(await sentRoads()).toHaveLength(2);
+  await expect(page.getByText('Next stop')).toBeVisible();
+
+  await page.getByRole('link', { name: 'History' }).click();
+  await page.getByRole('link', { name: /Continue|Start trip|Drive/ }).click();
+  expect(await sentRoads()).toBeUndefined();
+});
+
 test("never shows one user's trips to another", async ({ browser, page, startApp }) => {
   const { url } = await startApp(planGasAndMall);
   await saveTrip(page, url);

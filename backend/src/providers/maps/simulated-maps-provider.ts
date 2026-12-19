@@ -41,10 +41,24 @@ const SPEED_M_PER_S = 11;
 const MAX_LEG_M = 1_000_000;
 
 /** A made-up but predictable estimate, so tests always get the same numbers. */
-function simulateLeg(from: Coordinates, to: Coordinates) {
-  const distanceM = Math.round(straightLineM(from, to) * ROAD_DETOUR_FACTOR);
+function simulateLeg(...line: Coordinates[]) {
+  const lineM = line.slice(1).reduce((sum, to, i) => sum + straightLineM(line[i]!, to), 0);
+  const distanceM = Math.round(lineM * ROAD_DETOUR_FACTOR);
   if (distanceM > MAX_LEG_M) return null;
   return { distanceM, durationS: Math.round(distanceM / SPEED_M_PER_S) };
+}
+
+const straightRoads = (points: Coordinates[]) =>
+  points.slice(1).map((point, i) => [points[i]!, point]);
+
+/** Another way to the first stop, through a point beside the straight line. */
+function bendFirst(points: Coordinates[]) {
+  const [[from, to], ...rest] = straightRoads(points) as [Coordinates[], ...Coordinates[][]];
+  const beside = {
+    lat: (from!.lat + to!.lat) / 2 + (to!.lng - from!.lng) * 0.2,
+    lng: (from!.lng + to!.lng) / 2 - (to!.lat - from!.lat) * 0.2,
+  };
+  return [[from!, beside, to!], ...rest];
 }
 
 export class SimulatedMapsProvider implements MapsProvider {
@@ -60,15 +74,23 @@ export class SimulatedMapsProvider implements MapsProvider {
       .map(({ place }) => place);
   }
 
-  async computeRoute(points: Coordinates[]): Promise<Route | null> {
-    const legs = points.slice(1).map((point, i) => simulateLeg(points[i]!, point));
+  async computeRoute(points: Coordinates[], roads = straightRoads(points)): Promise<Route | null> {
+    const legs = roads.map((road) => simulateLeg(...road));
     if (!legs.every((leg) => leg !== null)) return null;
     return toRoute({
       legs,
-      path: points,
+      path: [roads[0]![0]!, ...roads.flatMap((road) => road.slice(1))],
       traffic: null,
       stopCount: points.length - 1,
     });
+  }
+
+  async computeRoutes(points: Coordinates[]): Promise<Route[]> {
+    const routes = [
+      await this.computeRoute(points),
+      await this.computeRoute(points, bendFirst(points)),
+    ];
+    return routes.filter((route) => route !== null);
   }
 
   async computeTravelTimes(from: Coordinates[], to: Coordinates[]) {

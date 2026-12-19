@@ -1,4 +1,4 @@
-import type { DataSource, Place, TripDetail } from '@wayfinder/shared';
+import type { DataSource, Place, Route, TripDetail } from '@wayfinder/shared';
 import { useMemo, useState } from 'react';
 import { SIMULATED_SPEED } from '../../driving/position-sources';
 import type { DriveStop } from '../../driving/route-progress';
@@ -15,13 +15,14 @@ type DriveSetupProps = {
   stops: DriveStop[];
   /** The first stop that is not done yet. */
   nextNumber: number;
+  chosenRoute?: Route;
   plannedStart?: Start;
   onDrive: () => void;
   onSimulate: (start: Start) => void;
 };
 
 export function DriveSetup(props: DriveSetupProps) {
-  const { trip, stops, nextNumber, plannedStart, onDrive, onSimulate } = props;
+  const { trip, stops, nextNumber, chosenRoute, plannedStart, onDrive, onSimulate } = props;
   const updateTrip = useUpdateTrip();
   const geolocation = useGeolocation();
   const [chosen, setChosen] = useState<Start | undefined>(plannedStart);
@@ -36,7 +37,7 @@ export function DriveSetup(props: DriveSetupProps) {
   );
 
   return (
-    <DriveLayout stops={stops}>
+    <DriveLayout stops={stops} route={chosenRoute}>
       <h1 className="text-3xl font-semibold">Drive this trip</h1>
       <StopList stops={stops} nextNumber={nextNumber} />
 

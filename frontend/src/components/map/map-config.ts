@@ -12,6 +12,9 @@ export type MapPoint = {
 export type MapContent = {
   points: MapPoint[];
   route?: Pick<Route, 'path' | 'traffic'>;
+  /** Other routes that a tap on the map selects. */
+  otherRoutes?: { id: number; path: Coordinates[] }[];
+  onSelectRoute?: (id: number) => void;
   /** The driver's position. While it is set, the map follows it. */
   vehicle?: Coordinates;
   /** The part of the route already driven. */
@@ -40,6 +43,8 @@ export const ROUTE_COLORS = {
   ahead: '#4a4a45',
   slow: '#ea1e1e',
   edge: '#ffffff',
+  /** A route that could be chosen instead. */
+  other: '#8f8f88',
 };
 
 export const PIN_CLASS = 'relative size-7';

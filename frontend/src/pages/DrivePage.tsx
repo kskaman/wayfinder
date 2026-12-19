@@ -1,10 +1,11 @@
-import type { TripDetail } from '@wayfinder/shared';
+import type { PlanOption, Route, TripDetail } from '@wayfinder/shared';
 import { useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { ActiveDrive } from '../components/drive/ActiveDrive';
 import { DriveSetup } from '../components/drive/DriveSetup';
 import { TripBar } from '../components/layout/TopBar';
 import type { Start } from '../components/location/StartPoint';
+import type { DriveLinkState } from '../components/plan/SaveTrip';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Notice } from '../components/ui/Notice';
 import type { DriveStop } from '../driving/route-progress';
@@ -38,13 +39,20 @@ export function DrivePage() {
   );
 }
 
-type Drive = { stops: DriveStop[]; nextNumber: number; simulatedStart?: Start };
+type Drive = {
+  stops: DriveStop[];
+  nextNumber: number;
+  simulatedStart?: Start;
+  chosenRoute?: Route;
+};
 
 function DriveTrip({ trip }: { trip: TripDetail }) {
-  const { state } = useLocation() as { state?: { start?: Start } };
+  const { state } = useLocation() as { state: DriveLinkState | null };
   const [drive, setDrive] = useState<Drive>();
   const stops = listStops(trip);
   const nextNumber = trip.stops.filter((stop) => stop.done).length + 1;
+
+  const chosenRoute = stops && findChosenRoute(stops, state?.chosen);
 
   // First, because arriving removes the stored places while the result is still on screen.
   if (drive) return <ActiveDrive trip={trip} {...drive} onStop={() => setDrive(undefined)} />;
@@ -66,11 +74,18 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
       trip={trip}
       stops={stops}
       nextNumber={nextNumber}
+      chosenRoute={chosenRoute}
       plannedStart={state?.start}
-      onDrive={() => setDrive({ stops, nextNumber })}
-      onSimulate={(simulatedStart) => setDrive({ stops, nextNumber, simulatedStart })}
+      onDrive={() => setDrive({ stops, nextNumber, chosenRoute })}
+      onSimulate={(simulatedStart) => setDrive({ stops, nextNumber, simulatedStart, chosenRoute })}
     />
   );
+}
+
+/** The roads picked with the plan, unless the trip was changed on the road since then. */
+function findChosenRoute(stops: DriveStop[], chosen?: PlanOption) {
+  const planned = chosen?.itinerary.stops.map(({ place }) => place.placeId).join();
+  return planned === stops.map(({ placeId }) => placeId).join() ? chosen?.route : undefined;
 }
 
 /** Returns nothing if any place is missing, because part of a trip would be misleading. */

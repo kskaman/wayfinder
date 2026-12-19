@@ -92,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 31 of the 195 automated tests (195 pass). They use scripted replies instead of a real model,
+These are 35 of the 210 automated tests (210 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -127,6 +127,10 @@ so they are free and run on every code change.
 | S28 | Stops that are done | The driver leaves a stop without answering | The stop is marked as done | As expected | Pass |
 | S29 | Stops that are done | The phone asks for a change, but leaves out a stop that is done | The server leaves that stop out of the new plan | As expected | Pass |
 | S30 | Stops that are done | A change is accepted after one of its stops was done | Refused, so the stop does not appear twice | As expected | Pass |
+| S31 | Other routes | A plan can be driven by more than one road | Each road is offered with its own times, past the same stops | As expected | Pass |
+| S32 | Other routes | Another road would miss the deadline or make the detour too long | That road is not offered | As expected | Pass |
+| S33 | Other routes | Travel times are checked again after the driver picked a slower road | The drive keeps to the picked road | As expected | Pass |
+| S34 | Other routes | The driver leaves the picked road | The drive takes the best route from there | As expected | Pass |
 | S27 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
 
 ## Part 3: whole journeys in Chrome

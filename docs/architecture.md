@@ -240,6 +240,10 @@ asks the server for a route only at the start, after leaving the route (three re
 than 40 m away), after a change, and about every five minutes for new traffic. The position is not
 stored.
 
+If the driver picked another road than the best one, the drive keeps to it. Each request for new times
+sends those roads along, and TomTom calculates the same route again in current traffic. Leaving them
+gives them up: from then on the drive takes the best route.
+
 A simulated drive, labelled as simulated and 10 times faster, shows the same behaviour at a desk.
 
 ## Data sources
@@ -293,6 +297,7 @@ computer in December 2026, so they are observations and not a guarantee.
 | Refs instead of names or coordinates | Checking the model's text afterwards | Invented places become impossible to accept, and the location stays private |
 | Try every combination | A faster approximate method | With few places it takes no noticeable time, and the answer is the best of the places compared |
 | Saving and routing outside the model | More tools | Planted text cannot trigger an action that does not exist |
+| Other roads checked like the first | Only drawing them on the map | Each has its own arrival time, so one that breaks a deadline is never offered |
 | TomTom | Google Maps | Works without a billing account. The adapter keeps the choice reversible |
 | Conversations in memory | A database table | They hold the user's words and location, so they should not outlive the visit |
 | Anonymous sessions | Accounts | Nothing in the app needs a name or email |
