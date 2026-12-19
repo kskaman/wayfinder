@@ -1,4 +1,10 @@
-import type { Trip, TripDetail, TripStatus, UpdateTripRequest } from '@wayfinder/shared';
+import type {
+  SaveProgressRequest,
+  Trip,
+  TripDetail,
+  TripStatus,
+  UpdateTripRequest,
+} from '@wayfinder/shared';
 import { MAX_TRIPS_LISTED } from '../config/constants.js';
 import { tripModel } from '../models/trip.model.js';
 import { AppError } from '../utils/app-error.js';
@@ -10,12 +16,13 @@ export const toTrip = (row: TripRow): Trip => ({
   status: row.status,
   arriveBy: row.arriveBy?.toISOString() ?? null,
   createdAt: row.createdAt.toISOString(),
-  stops: row.stops.map(({ position, kind, label, placeId, placeSource }) => ({
+  stops: row.stops.map(({ position, kind, label, placeId, placeSource, done }) => ({
     position,
     kind,
     label,
     placeId,
     placeSource,
+    done,
   })),
 });
 
@@ -53,6 +60,19 @@ export const tripService = {
     if (!isUpdated) {
       throw new AppError('CONFLICT', `This trip is already ${row.status}. Plan a new one instead.`);
     }
+    return toTrip(row);
+  },
+
+  /** Safe to repeat, and to call late: a later stop covers the ones before it. */
+  async saveProgress(
+    userId: string,
+    tripId: string,
+    { stopsDone }: SaveProgressRequest,
+  ): Promise<Trip> {
+    const isSaved = await tripModel.markDone(userId, tripId, stopsDone);
+    const row = await tripModel.findById(userId, tripId);
+    if (!row) throw tripNotFound();
+    if (!isSaved) throw new AppError('CONFLICT', 'This trip is not being driven.');
     return toTrip(row);
   },
 

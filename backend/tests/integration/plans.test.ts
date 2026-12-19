@@ -422,7 +422,23 @@ describe('changing a trip while driving it', () => {
       (await agent.get(`/api/v1/trips/${trip.id}`)).body.stops.map(
         (s: { label: string }) => s.label,
       );
-    return { ...context, trip, first, driveContext, change, accept, labels };
+    const saveProgress = (stopsDone: unknown) =>
+      agent.put(`/api/v1/trips/${trip.id}/progress`).send({ stopsDone });
+    const doneLabels = async () =>
+      (await agent.get(`/api/v1/trips/${trip.id}`)).body.stops
+        .filter((s: { done: boolean }) => s.done)
+        .map((s: { label: string }) => s.label);
+    return {
+      ...context,
+      trip,
+      first,
+      driveContext,
+      change,
+      accept,
+      labels,
+      saveProgress,
+      doneLabels,
+    };
   }
 
   /** What the model was told before its third reply, which is the first one on the road. */
@@ -534,6 +550,52 @@ describe('changing a trip while driving it', () => {
     const last = JSON.stringify(ai!.requests.at(-1)!.messages[0]).replaceAll('\\', '');
     expect(last).toContain('"label":"pharmacy"');
     expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+  });
+
+  it('marks stops as done, and never unmarks them', async () => {
+    const { saveProgress, doneLabels } = await drive();
+    expect(await doneLabels()).toEqual([]);
+    await saveProgress(2).expect(200);
+    expect(await doneLabels()).toEqual(['coffee', 'gas']);
+    // A late request for an earlier stop, and one for more stops than there are.
+    await saveProgress(1).expect(200);
+    await saveProgress(9).expect(200);
+    expect(await doneLabels()).toEqual(['coffee', 'gas']);
+    await saveProgress(0).expect(400);
+  });
+
+  it('only saves progress in a trip that is being driven, by the user it belongs to', async () => {
+    const { agent, signIn, trip, saveProgress, doneLabels } = await drive();
+    const other = await signIn();
+    await other.agent.put(`/api/v1/trips/${trip.id}/progress`).send({ stopsDone: 1 }).expect(404);
+    await agent.patch(`/api/v1/trips/${trip.id}`).send({ status: 'completed' }).expect(200);
+    await saveProgress(1).expect(409);
+    expect(await doneLabels()).toEqual([]);
+  });
+
+  it('never plans a stop again once it is done, even if the phone leaves it out', async () => {
+    const { ai, trip, change, accept, labels, saveProgress, doneLabels } = await drive(
+      ...addPharmacy,
+    );
+    await saveProgress(1).expect(200);
+    const behind = { tripId: trip.id, visitedPlaceIds: [] };
+    const { accepted } = await change('Add a pharmacy after the gas station', { drive: behind });
+    const { currentTrip, alreadyVisited } = contextOf(ai);
+    expect(alreadyVisited).toEqual(['coffee']);
+    expect(currentTrip.stops).toMatchObject([{ label: 'gas' }]);
+
+    await accept(accepted).expect(200);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+    expect(await doneLabels()).toEqual(['coffee']);
+  });
+
+  it('refuses a change that was planned before one of its stops was done', async () => {
+    const { change, accept, labels, saveProgress, doneLabels } = await drive(...addPharmacy);
+    const { accepted } = await change('Add a pharmacy after the gas station');
+    await saveProgress(2).expect(200);
+    await accept(accepted).expect(409);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await doneLabels()).toEqual(['coffee', 'gas']);
   });
 
   it('says so when the places of the trip have expired', async () => {

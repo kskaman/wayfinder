@@ -1,5 +1,5 @@
 import type { TripStatus } from '@wayfinder/shared';
-import { and, asc, desc, eq, gte, inArray, lt, ne, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte, ne, type SQL } from 'drizzle-orm';
 import { DAY_MS } from '../config/constants.js';
 import { db } from '../db/client.js';
 import { trips, tripStops, users } from '../db/schema.js';
@@ -127,19 +127,52 @@ export const tripModel = {
     return (await tripModel.findByPlan(userId, plan.planId))!;
   },
 
-  /** Swaps the stops from the first new position on. Does nothing unless the trip is active. */
-  async replaceStops(userId: string, tripId: string, plan: NewPlan, stops: NewStop[]) {
-    await db.transaction(async (tx) => {
+  /** Marks the stops up to this position as done. Does nothing unless the trip is active. */
+  async markDone(userId: string, tripId: string, upTo: number) {
+    return db.transaction(async (tx) => {
       const [trip] = await tx
         .update(trips)
-        .set(plan)
+        .set({ updatedAt: new Date() })
         .where(and(eq(trips.id, tripId), eq(trips.userId, userId), eq(trips.status, 'active')))
         .returning({ id: trips.id });
-      if (!trip) return;
-      const firstPosition = Math.min(...stops.map((stop) => stop.position));
+      if (!trip) return false;
       await tx
-        .delete(tripStops)
-        .where(and(eq(tripStops.tripId, tripId), gte(tripStops.position, firstPosition)));
+        .update(tripStops)
+        .set({ done: true })
+        .where(
+          and(
+            eq(tripStops.tripId, tripId),
+            eq(tripStops.kind, 'waypoint'),
+            lte(tripStops.position, upTo),
+          ),
+        );
+      return true;
+    });
+  },
+
+  /**
+   * Swaps the stops from the first new position on. Does nothing unless the trip is active, and
+   * never replaces a stop that is done.
+   */
+  async replaceStops(userId: string, tripId: string, plan: NewPlan, stops: NewStop[]) {
+    const firstPosition = Math.min(...stops.map((stop) => stop.position));
+    const replaced = and(eq(tripStops.tripId, tripId), gte(tripStops.position, firstPosition));
+    await db.transaction(async (tx) => {
+      // Waits for a stop that is being marked as done at the same moment.
+      const [trip] = await tx
+        .select()
+        .from(trips)
+        .where(and(eq(trips.id, tripId), eq(trips.userId, userId), eq(trips.status, 'active')))
+        .for('update');
+      if (!trip) return;
+      const done = await tx
+        .select({ id: tripStops.id })
+        .from(tripStops)
+        .where(and(replaced, eq(tripStops.done, true)));
+      if (done.length > 0) return;
+
+      await tx.update(trips).set(plan).where(eq(trips.id, tripId));
+      await tx.delete(tripStops).where(replaced);
       await tx.insert(tripStops).values(stops.map((stop) => ({ ...stop, tripId })));
     });
   },

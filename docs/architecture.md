@@ -103,6 +103,9 @@ A change works the same way. The current trip goes back to the model, which prop
 again with only that change. While driving, stops already visited are locked, and the saved trip
 changes only after the driver accepts.
 
+At each stop the app asks the driver to mark it done. That is stored with the stop, so the server leaves
+it out of every later change, and refuses a change that was planned before the stop was done.
+
 ## The AI layer
 
 ### Model and provider

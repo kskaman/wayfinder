@@ -92,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 27 of the 180 automated tests (180 pass). They use scripted replies instead of a real model,
+These are 31 of the 195 automated tests (195 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -123,6 +123,10 @@ so they are free and run on every code change.
 | S24 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
 | S25 | Privacy | Saving a trip fails in the database, and the error quotes the trip | The log gets the error code, without the label, the coordinates or any ID | As expected | Pass |
 | S26 | Privacy | A user's 30-day session ends | The user, their session and their trips are deleted, and other users keep theirs | As expected | Pass |
+| S27 | Stops that are done | The driver reaches a stop and marks it done | It is saved before the drive goes on, and the question is asked once | As expected | Pass |
+| S28 | Stops that are done | The driver leaves a stop without answering | The stop is marked as done | As expected | Pass |
+| S29 | Stops that are done | The phone asks for a change, but leaves out a stop that is done | The server leaves that stop out of the new plan | As expected | Pass |
+| S30 | Stops that are done | A change is accepted after one of its stops was done | Refused, so the stop does not appear twice | As expected | Pass |
 | S27 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
 
 ## Part 3: whole journeys in Chrome

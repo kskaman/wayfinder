@@ -88,6 +88,8 @@ export const tripStops = pgTable(
     /** What the user asked for, so that a change while driving does not lose it. */
     optional: boolean('optional').notNull().default(false),
     accessibleParking: preferenceStrength('accessible_parking'),
+    /** The driver was here and moved on. It stays in the trip, and is never planned again. */
+    done: boolean('done').notNull().default(false),
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),
     coordinatesExpireAt: timestamp('coordinates_expire_at', { withTimezone: true }),

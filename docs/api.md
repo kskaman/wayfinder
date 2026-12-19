@@ -26,6 +26,7 @@ with simulated maps. Long lists are cut short and marked with `…`.
 | `GET /trips/:tripId` | One trip, with what is needed to drive it | 200 |
 | `PATCH /trips/:tripId` | Starts, completes or cancels a trip | 200 |
 | `PUT /trips/:tripId/plan` | Accepts a change to a trip being driven | 200 |
+| `PUT /trips/:tripId/progress` | Marks stops as done while driving | 200 |
 | `DELETE /trips/:tripId` | Deletes one trip | 204 |
 | `DELETE /trips` | Deletes all trips of this user | 204 |
 
@@ -267,7 +268,8 @@ and arrives 21 minutes late:
 ### A change while driving
 
 The same endpoint, with the trip and the stops already visited. Only the stops ahead can change, and the
-saved trip stays the same until the user accepts.
+saved trip stays the same until the user accepts. A stop that is marked as done is never planned again,
+even if `visitedPlaceIds` leaves it out.
 
 ```json
 {
@@ -279,6 +281,7 @@ saved trip stays the same until the user accepts.
 ```
 
 To accept the plan, send `PUT /trips/:tripId/plan` with its `conversationId` and `planId`.
+If one of the stops it replaces was marked as done in the meantime, the answer is `409`.
 
 ### By hand
 
@@ -308,20 +311,29 @@ times on the way. Only a plan from the latest answer can be saved.
   "arriveBy": null,
   "createdAt": "2026-12-18T23:16:07.097Z",
   "stops": [
-    { "position": 0, "kind": "origin", "label": "Start", "placeId": null, "placeSource": null },
+    {
+      "position": 0,
+      "kind": "origin",
+      "label": "Start",
+      "placeId": null,
+      "placeSource": null,
+      "done": false
+    },
     {
       "position": 1,
       "kind": "waypoint",
       "label": "gas",
       "placeId": "simulated:fuel-1",
-      "placeSource": "simulated"
+      "placeSource": "simulated",
+      "done": false
     },
     {
       "position": 2,
       "kind": "destination",
       "label": "coffee",
       "placeId": "simulated:coffee-1",
-      "placeSource": "simulated"
+      "placeSource": "simulated",
+      "done": false
     }
   ]
 }
@@ -357,3 +369,17 @@ is cancelled too. Completing or cancelling a trip also deletes its exact places.
   "requestId": "c059f6d8-9910-473a-b0ae-c74c653c32b2"
 }
 ```
+
+### Stops that are done
+
+```http
+PUT /api/v1/trips/aca052b2-1995-4003-b7a5-58774a0a3083/progress
+```
+
+```json
+{ "stopsDone": 1 }
+```
+
+Marks the first stops after the start as `done`, up to this number, and returns the trip. Sending it
+again changes nothing, and a lower number never unmarks a stop. It works only while the trip is
+`active`. The destination is never marked, because arriving there completes the trip.

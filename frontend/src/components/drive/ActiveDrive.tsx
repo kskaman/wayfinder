@@ -1,16 +1,15 @@
 import type { SaveTripRequest, TripDetail } from '@wayfinder/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
-import type { DriveSession } from '../../driving/drive-session';
 import { SIMULATED_SPEED } from '../../driving/position-sources';
 import { pathUntil, type DriveStop } from '../../driving/route-progress';
-import { clearNextStop, saveNextStop } from '../../driving/saved-progress';
 import { useDrive } from '../../hooks/useDrive';
-import { useChangeTrip, useUpdateTrip } from '../../hooks/useTrips';
+import { useChangeTrip, useSaveProgress, useUpdateTrip } from '../../hooks/useTrips';
 import type { Start } from '../location/StartPoint';
 import { Button, ButtonLink } from '../ui/Button';
 import { ConfirmButton } from '../ui/ConfirmButton';
 import { Notice } from '../ui/Notice';
+import { ArrivalDialog } from './ArrivalDialog';
 import { ChangeTrip, type AcceptedChange } from './ChangeTrip';
 import { DriveLayout } from './DriveLayout';
 import { DriveNotices } from './DriveNotices';
@@ -32,6 +31,7 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
   const { session, setPaused } = drive;
   const { mutate: updateTrip, ...update } = useUpdateTrip();
   const changeTrip = useChangeTrip();
+  const { mutate: saveProgress, ...saving } = useSaveProgress();
   const { stops, nextNumber, fix, route, progress } = drive.state;
   const { phase } = progress;
   const isSimulated = simulatedStart !== undefined;
@@ -40,11 +40,17 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
   /** The trip on screen. A simulated drive can differ from the saved trip after a change. */
   const [arriveBy, setArriveBy] = useState(trip.arriveBy);
   const [basedOn, setBasedOn] = useState<SaveTripRequest>();
-  /** The next stop when the change was started. Reaching it makes the change out of date. */
+  /** How many stops were visited when the change was started. One more makes it out of date. */
   const [changingAt, setChangingAt] = useState<number>();
-  const isChanging = changingAt === nextNumber && phase !== 'arrived';
+  const visited = session.visitedStops();
+  const isOutdated = changingAt !== undefined && changingAt !== visited.length;
+  const isChanging = changingAt !== undefined && (!isOutdated || changeTrip.isPending);
 
-  useEffect(() => setPaused(isChanging), [setPaused, isChanging]);
+  /** The stop at which the driver answered "Not yet". */
+  const [stayingAt, setStayingAt] = useState<number>();
+  const isAsking = phase === 'at_stop' && !isChanging && stayingAt !== nextNumber;
+
+  useEffect(() => setPaused(isChanging || isAsking), [setPaused, isChanging, isAsking]);
 
   const driven = useMemo(
     () => route && pathUntil(route, progress.alongM),
@@ -53,7 +59,7 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
 
   const openChange = () => {
     changeTrip.reset();
-    setChangingAt(nextNumber);
+    setChangingAt(visited.length);
   };
   const accept = ({ request, option, arriveBy }: AcceptedChange) => {
     const apply = () => {
@@ -64,6 +70,7 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
           location: place.location,
           visitS: (Date.parse(leaveAt) - Date.parse(arriveAt)) / 1000,
         })),
+        changingAt,
       );
       setArriveBy(arriveBy);
       setChangingAt(undefined);
@@ -76,16 +83,14 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
     }
   };
 
+  // While a change is being saved, the stops on screen can still differ from the saved ones.
+  const canSaveProgress = !isSimulated && !changeTrip.isPending && nextNumber > first.nextNumber;
   useEffect(() => {
-    if (!isSimulated) saveNextStop(trip.id, nextNumber);
-  }, [isSimulated, trip.id, nextNumber]);
+    if (canSaveProgress) saveProgress({ tripId: trip.id, stopsDone: nextNumber - 1 });
+  }, [canSaveProgress, saveProgress, trip.id, nextNumber]);
 
   const complete = useCallback(
-    () =>
-      updateTrip(
-        { tripId: trip.id, status: 'completed' },
-        { onSuccess: () => clearNextStop(trip.id) },
-      ),
+    () => updateTrip({ tripId: trip.id, status: 'completed' }),
     [updateTrip, trip.id],
   );
   useEffect(() => {
@@ -95,12 +100,7 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
   const endTrip = () =>
     updateTrip(
       { tripId: trip.id, status: 'cancelled' },
-      {
-        onSuccess: () => {
-          clearNextStop(trip.id);
-          void navigate('/history');
-        },
-      },
+      { onSuccess: () => void navigate('/history') },
     );
 
   return (
@@ -120,20 +120,43 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
       <DrivePanel state={drive.state} arriveBy={arriveBy} />
       <DriveNotices state={drive.state} onRetryLocation={drive.retryLocation} />
 
-      {phase === 'at_stop' && (
-        <Button variant="go" className="w-full" onClick={() => session.leaveStop()}>
-          Continue to the next stop
+      {isAsking && (
+        <ArrivalDialog
+          label={stops[nextNumber - 1]!.label}
+          onDone={() => session.leaveStop()}
+          onNotYet={() => setStayingAt(nextNumber)}
+        />
+      )}
+      {phase === 'at_stop' && !isAsking && (
+        <Button
+          variant="go"
+          className="w-full"
+          disabled={changeTrip.isPending}
+          onClick={() => session.leaveStop()}
+        >
+          Mark done and continue
         </Button>
       )}
       {isChanging && fix && (
         <ChangeTrip
           position={fix.location}
-          drive={{ tripId: trip.id, visitedPlaceIds: listVisited(session), basedOn }}
+          drive={{ tripId: trip.id, visitedPlaceIds: visited.map((stop) => stop.placeId), basedOn }}
           isSaving={changeTrip.isPending}
           saveError={changeTrip.error?.message}
           onAccept={accept}
           onClose={() => setChangingAt(undefined)}
         />
+      )}
+      {visited.length - 1 === changingAt && !isChanging && (
+        <Notice tone={changeTrip.isError ? 'danger' : 'notice'}>
+          {changeTrip.error?.message ?? 'You reached a stop before the change was made.'} Your trip
+          has not changed.
+        </Notice>
+      )}
+      {saving.isError && !hasArrived && (
+        <Notice tone="danger">
+          Your finished stop could not be saved. The drive goes on, and the next stop saves it too.
+        </Notice>
       )}
       <StopList stops={stops} nextNumber={hasArrived ? Infinity : nextNumber} />
 
@@ -183,10 +206,4 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
       </div>
     </DriveLayout>
   );
-}
-
-function listVisited(session: DriveSession) {
-  const left = session.stopsLeft();
-  const { stops } = session.getState();
-  return stops.filter((stop) => !left.includes(stop)).map((stop) => stop.placeId);
 }

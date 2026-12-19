@@ -15,6 +15,8 @@ export const tripStopSchema = z.object({
   placeId: z.string().nullable(),
   /** Place IDs only mean something to the provider that issued them. */
   placeSource: dataSourceSchema.nullable(),
+  /** The driver was here and moved on. Never set on the destination, which ends the trip. */
+  done: z.boolean(),
 });
 export type TripStop = z.infer<typeof tripStopSchema>;
 
@@ -43,6 +45,12 @@ export const updateTripRequestSchema = z.strictObject({
   status: z.enum(['active', 'completed', 'cancelled']),
 });
 export type UpdateTripRequest = z.infer<typeof updateTripRequestSchema>;
+
+/** The first `stopsDone` stops after the start are done. A stop that is done stays done. */
+export const saveProgressRequestSchema = z.strictObject({
+  stopsDone: z.number().int().positive(),
+});
+export type SaveProgressRequest = z.infer<typeof saveProgressRequestSchema>;
 
 export const tripListResponseSchema = z.object({ trips: z.array(tripSchema) });
 export type TripListResponse = z.infer<typeof tripListResponseSchema>;

@@ -129,6 +129,9 @@ five minutes for new travel times. The position is never stored.
 To try it at a desk, plan a trip, press **Start trip now**, then **Start simulated drive**. The simulated
 car can take a wrong turn. It never changes the saved trip.
 
+At each stop the app asks you to mark it done and continue. If you just drive away, it is marked for
+you. A stop that is done is never planned again, and the drive goes on from there if you close the page.
+
 Press **Change trip** to change what is left of the trip in a sentence. Stops already visited stay as
 they are, and nothing changes until you accept the new plan. In a simulated drive, the change stays
 out of the saved trip.

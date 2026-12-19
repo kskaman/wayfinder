@@ -12,7 +12,7 @@ const mall = { lat: 47.56, lng: -52.75 };
 const createdAt = '2026-12-18T20:00:00.000Z';
 
 const tripWith = (status: TripStatus, location: TripDetail['stops'][number]['location']) => {
-  const stop = { placeId: 'place', placeSource: 'simulated' as const, visitS: 0 };
+  const stop = { placeId: 'place', placeSource: 'simulated' as const, visitS: 0, done: false };
   return {
     id: tripId,
     status,
@@ -74,9 +74,17 @@ const changedPlan: PlanResponse = {
 
 let trip: TripDetail;
 let changeFails = false;
+let progressFails = false;
+/** While set, saving a change waits for it. */
+let changeIsSaving: Promise<void> | undefined;
 let durationS: number;
 let sent: { method: string; path: string; body?: unknown }[];
 let device: { onFix: PositionCallback; onError: PositionErrorCallback } | undefined;
+
+// jsdom has no modal dialogs yet. Nor does it make the page behind one inert.
+HTMLDialogElement.prototype.showModal = function () {
+  this.open = true;
+};
 
 beforeEach(() => {
   trip = tripWith('confirmed', mall);
@@ -101,7 +109,16 @@ beforeEach(() => {
       return Response.json({ source: 'simulated', route });
     }
     if (path === '/plans') return Response.json(changedPlan);
-    if (method === 'PUT' && changeFails) {
+    const isProgress = path.endsWith('/progress');
+    if (isProgress && progressFails) {
+      const message = 'Something went wrong.';
+      return Response.json(
+        { error: { code: 'INTERNAL_ERROR', message }, requestId: 'test' },
+        { status: 500 },
+      );
+    }
+    if (method === 'PUT' && !isProgress) await changeIsSaving;
+    if (method === 'PUT' && !isProgress && changeFails) {
       const message = 'That plan is out of date. Please plan the trip again.';
       return Response.json(
         { error: { code: 'NOT_FOUND', message }, requestId: 'test' },
@@ -130,6 +147,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   changeFails = false;
+  progressFails = false;
+  changeIsSaving = undefined;
   cleanup();
   vi.unstubAllGlobals();
 });
@@ -210,6 +229,19 @@ it('does not complete the saved trip when a simulated drive arrives', async () =
   expect(statusChanges()).toEqual([]);
 });
 
+/** Puts a stop before the mall, at the pharmacy's position. */
+function addStop(label: string, done = false) {
+  const [origin, end] = trip.stops;
+  const stop = { ...end!, label, placeId: label, location: pharmacy, done };
+  trip.stops = [origin!, { ...stop, kind: 'waypoint' }, { ...end!, position: 2 }];
+}
+async function startDriving() {
+  open();
+  await press('Start driving');
+  await screen.findByText('Finding your position…');
+  await moveTo(start);
+}
+
 const addPharmacy = async () => {
   await press('Change trip');
   await userEvent.type(screen.getByLabelText('What should change?'), 'Add a pharmacy{Enter}');
@@ -255,23 +287,143 @@ it('keeps a change in a simulated drive out of the saved trip, and builds on it'
 });
 
 it('says which stops were already visited when the trip is changed', async () => {
-  const [origin, end] = trip.stops;
-  trip.stops = [
-    origin!,
-    { ...end!, kind: 'waypoint', label: 'gas', placeId: 'gas', location: pharmacy },
-    { ...end!, position: 2 },
-  ];
-  open();
-  await press('Start driving');
-  await screen.findByText('Finding your position…');
-  await moveTo(start);
+  addStop('gas');
+  await startDriving();
   await press('I am at this stop');
+  await press('Not yet');
   await addPharmacy();
   expect(bodiesTo('/plans')).toMatchObject([{ drive: { visitedPlaceIds: ['gas'] } }]);
 
   await press('Use this trip');
   await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(3));
 });
+
+/** Drives towards the pharmacy, with a change on screen that still includes the pharmacy. */
+async function planChangeBeforePharmacy() {
+  addStop('pharmacy');
+  await startDriving();
+  await addPharmacy();
+}
+const listedStops = () => screen.getAllByRole('listitem').map((item) => item.textContent);
+
+it('drops a planned change once the driver reaches a stop that is in it', async () => {
+  await planChangeBeforePharmacy();
+  await moveTo(pharmacy);
+  expect(await screen.findByText('You are at')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Use this trip' })).toBeNull();
+  expect(screen.getByText(/You reached a stop before the change was made/)).toBeTruthy();
+  expect(listedStops()).toEqual(['1pharmacy', '2mall']);
+
+  // The next change starts from here.
+  await press('Not yet');
+  await addPharmacy();
+  expect(bodiesTo('/plans')[1]).toMatchObject({ drive: { visitedPlaceIds: ['pharmacy'] } });
+});
+
+it('lists a stop once when it is reached while the change is being saved', async () => {
+  let finishSaving = () => {};
+  changeIsSaving = new Promise((resolve) => (finishSaving = resolve));
+  await planChangeBeforePharmacy();
+  await press('Use this trip');
+  await moveTo(pharmacy);
+  expect(await screen.findByText('You are at')).toBeTruthy();
+
+  await act(async () => finishSaving());
+  await waitFor(() => expect(screen.queryByText('Changing…')).toBeNull());
+  expect(await screen.findByText('You are at')).toBeTruthy();
+  expect(listedStops()).toEqual(['1pharmacy', '2mall']);
+});
+
+it('says so when a change fails to save after a stop was reached', async () => {
+  let finishSaving = () => {};
+  changeIsSaving = new Promise((resolve) => (finishSaving = resolve));
+  changeFails = true;
+  await planChangeBeforePharmacy();
+  await press('Use this trip');
+  await moveTo(pharmacy);
+  await act(async () => finishSaving());
+  expect(await screen.findByText(/That plan is out of date/)).toBeTruthy();
+  expect(listedStops()).toEqual(['1pharmacy', '2mall']);
+});
+
+const progressSaved = () => bodiesTo(`/trips/${tripId}/progress`);
+
+it('asks at a stop whether it is done, and saves that before going on', async () => {
+  addStop('gas');
+  await startDriving();
+  await moveTo(pharmacy);
+  expect(await screen.findByRole('dialog', { name: 'You have reached gas' })).toBeTruthy();
+  expect(progressSaved()).toEqual([]);
+
+  await press('Mark done and continue');
+  expect(await screen.findByText('Next stop')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(listedStops()).toEqual(['gasDone', '2mall']);
+  expect(progressSaved()).toEqual([{ stopsDone: 1 }]);
+
+  // The end of the trip needs no question.
+  await moveTo(mall);
+  expect(await screen.findByText('You have arrived')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(progressSaved()).toHaveLength(1);
+});
+
+it('asks once, and leaves a button for later when the driver stays', async () => {
+  addStop('gas');
+  await startDriving();
+  await moveTo(pharmacy);
+  await press('Not yet');
+  await moveTo(pharmacy);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(progressSaved()).toEqual([]);
+  await press('Mark done and continue');
+  await waitFor(() => expect(progressSaved()).toEqual([{ stopsDone: 1 }]));
+});
+
+it('marks a stop as done when the driver just drives away', async () => {
+  addStop('gas');
+  await startDriving();
+  await moveTo(pharmacy);
+  await screen.findByRole('dialog');
+  await moveTo({ ...pharmacy, lng: -52.74 });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(progressSaved()).toEqual([{ stopsDone: 1 }]);
+});
+
+it('goes on from the first stop that is not done', async () => {
+  addStop('gas', true);
+  await startDriving();
+  expect(await screen.findByText('Next stop')).toBeTruthy();
+  expect(listedStops()).toEqual(['gasDone', '2mall']);
+  expect(bodiesTo('/directions')).toEqual([{ origin: start, stops: [mall] }]);
+  expect(progressSaved()).toEqual([]);
+});
+
+it('keeps driving, and says so, when a finished stop cannot be saved', async () => {
+  progressFails = true;
+  addStop('gas');
+  await startDriving();
+  await moveTo(pharmacy);
+  await press('Mark done and continue');
+  const problem = /finished stop could not be saved/;
+  expect(await screen.findByText(problem, {}, { timeout: 5000 })).toBeTruthy();
+  expect(progressSaved()).toHaveLength(3);
+  expect(screen.getByText('Next stop')).toBeTruthy();
+}, 10_000);
+
+it('waits for an answer in a simulated drive, and leaves the saved trip alone', async () => {
+  durationS = 5;
+  addStop('gas');
+  open({ start: { title: 'Your location', location: start } });
+  await press('Start simulated drive');
+  await screen.findByRole('dialog', {}, { timeout: 4000 });
+  // Longer than the simulated visit would take.
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  expect(screen.getByText('You are at')).toBeTruthy();
+  await press('Mark done and continue');
+  expect(await screen.findByText('You have arrived', {}, { timeout: 4000 })).toBeTruthy();
+  expect(sent.some(({ method }) => method === 'PUT' || method === 'PATCH')).toBe(false);
+}, 15_000);
 
 it('keeps driving the old trip when a change cannot be saved', async () => {
   changeFails = true;

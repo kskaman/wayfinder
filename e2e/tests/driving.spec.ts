@@ -62,16 +62,34 @@ test('adds a pharmacy on the road, keeps the deadline, and drives to the end', a
   });
 
   await moveTo(context, GAS);
-  await expect(page.getByText('You are at')).toBeVisible();
-  await press(page, 'Continue to the next stop');
+  await expect(page.getByRole('dialog', { name: 'You have reached gas' })).toBeVisible();
+  await press(page, 'Mark done and continue');
   await expect(page.getByText('Next stop')).toBeVisible();
+
+  // The database knows that the stop is done, so it is never planned again.
+  const readTrip = async () =>
+    (await (await page.request.get(`${url}/api/v1/trips`)).json()).trips[0].stops;
+  await expect
+    .poll(readTrip)
+    .toMatchObject([
+      { done: false },
+      { label: 'gas', done: true },
+      { label: 'pharmacy', done: false },
+      { label: 'mall', done: false },
+    ]);
 
   // Closing the page loses neither the change nor the progress.
   await page.reload();
   await press(page, 'Continue driving');
   await expect(page.getByRole('listitem')).toHaveText([/gas.*Done/, /pharmacy/, /mall/]);
   await moveTo(context, PHARMACY);
-  await press(page, 'Continue to the next stop');
+  const arrival = page.getByRole('dialog', { name: 'You have reached pharmacy' });
+  await expect(arrival).toBeVisible();
+  // Escape means "not yet". The stop can still be finished from the page.
+  await page.keyboard.press('Escape');
+  await expect(arrival).toBeHidden();
+  await expect(page.getByText('You are at')).toBeVisible();
+  await press(page, 'Mark done and continue');
   await moveTo(context, MALL);
   await expect(page.getByText('You have arrived')).toBeVisible();
 

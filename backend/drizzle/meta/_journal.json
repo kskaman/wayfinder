@@ -50,6 +50,13 @@
       "when": 1797636586548,
       "tag": "0006_remove_unused_values",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797689637785,
+      "tag": "0007_add_stop_done",
+      "breakpoints": true
     }
   ]
 }

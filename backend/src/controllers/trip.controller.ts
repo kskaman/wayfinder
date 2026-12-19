@@ -1,4 +1,5 @@
 import {
+  saveProgressRequestSchema,
   saveTripRequestSchema,
   tripParamsSchema,
   updateTripRequestSchema,
@@ -39,6 +40,12 @@ export const updateTrip: RequestHandler = async (req, res) => {
   const { tripId } = validate(tripParamsSchema, req, 'params');
   const body = validate(updateTripRequestSchema, req, 'body');
   res.json(await tripService.updateStatus(res.locals.userId, tripId, body));
+};
+
+export const saveProgress: RequestHandler = async (req, res) => {
+  const { tripId } = validate(tripParamsSchema, req, 'params');
+  const body = validate(saveProgressRequestSchema, req, 'body');
+  res.json(await tripService.saveProgress(res.locals.userId, tripId, body));
 };
 
 export const deleteTrip: RequestHandler = async (req, res) => {

@@ -8,7 +8,6 @@ import type { Start } from '../components/location/StartPoint';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Notice } from '../components/ui/Notice';
 import type { DriveStop } from '../driving/route-progress';
-import { loadNextStop } from '../driving/saved-progress';
 import { useTrip } from '../hooks/useTrips';
 
 const MESSAGE_PAGE = 'mx-auto max-w-2xl space-y-4 px-5 pt-24 pb-8';
@@ -45,6 +44,7 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
   const { state } = useLocation() as { state?: { start?: Start } };
   const [drive, setDrive] = useState<Drive>();
   const stops = listStops(trip);
+  const nextNumber = trip.stops.filter((stop) => stop.done).length + 1;
 
   // First, because arriving removes the stored places while the result is still on screen.
   if (drive) return <ActiveDrive trip={trip} {...drive} onStop={() => setDrive(undefined)} />;
@@ -65,9 +65,10 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
     <DriveSetup
       trip={trip}
       stops={stops}
+      nextNumber={nextNumber}
       plannedStart={state?.start}
-      onDrive={() => setDrive({ stops, nextNumber: loadNextStop(trip.id) })}
-      onSimulate={(simulatedStart) => setDrive({ stops, nextNumber: 1, simulatedStart })}
+      onDrive={() => setDrive({ stops, nextNumber })}
+      onSimulate={(simulatedStart) => setDrive({ stops, nextNumber, simulatedStart })}
     />
   );
 }

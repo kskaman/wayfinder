@@ -140,7 +140,12 @@ export class PlanService {
       stops.map((stop, i) => ({ ...stop, position: visited + i + 1 })),
     );
     const changed = await tripModel.findByPlan(userId, request.planId);
-    if (!changed) throw new AppError('CONFLICT', 'Only a trip that is being driven can change.');
+    if (!changed) {
+      throw new AppError(
+        'CONFLICT',
+        'A trip can only change while it is being driven, and only in stops that are not done.',
+      );
+    }
     return toTrip(changed);
   }
 
@@ -197,7 +202,13 @@ export class PlanService {
     if (!conversation.trip) {
       throw new AppError('NOT_FOUND', 'The places of this trip are no longer stored.');
     }
-    const { left, visitedLabels } = withoutVisited(conversation, drive.visitedPlaceIds);
+    // Both lists run from the first stop on, so the longer one has every stop that is over.
+    const done = trip.stops.filter((stop) => stop.done).map((stop) => stop.placeId!);
+    const { visitedPlaceIds } = drive;
+    const { left, visitedLabels } = withoutVisited(
+      conversation,
+      done.length > visitedPlaceIds.length ? done : visitedPlaceIds,
+    );
     conversation.trip = left;
     conversation.drive = { ...drive, visitedLabels };
     conversation.start = start;

@@ -13,12 +13,15 @@ import { StopList } from './StopList';
 type DriveSetupProps = {
   trip: TripDetail;
   stops: DriveStop[];
+  /** The first stop that is not done yet. */
+  nextNumber: number;
   plannedStart?: Start;
   onDrive: () => void;
   onSimulate: (start: Start) => void;
 };
 
-export function DriveSetup({ trip, stops, plannedStart, onDrive, onSimulate }: DriveSetupProps) {
+export function DriveSetup(props: DriveSetupProps) {
+  const { trip, stops, nextNumber, plannedStart, onDrive, onSimulate } = props;
   const updateTrip = useUpdateTrip();
   const geolocation = useGeolocation();
   const [chosen, setChosen] = useState<Start | undefined>(plannedStart);
@@ -35,7 +38,7 @@ export function DriveSetup({ trip, stops, plannedStart, onDrive, onSimulate }: D
   return (
     <DriveLayout stops={stops}>
       <h1 className="text-3xl font-semibold">Drive this trip</h1>
-      <StopList stops={stops} nextNumber={1} />
+      <StopList stops={stops} nextNumber={nextNumber} />
 
       <div className="space-y-3">
         <Button

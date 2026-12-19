@@ -113,10 +113,18 @@ export class DriveSession {
     );
   }
 
-  /** Replaces what is still to come, after the user accepted a change. */
-  changeStops(next: Omit<DriveStop, 'number'>[]) {
+  visitedStops(): DriveStop[] {
     const left = this.stopsLeft();
-    const visited = this.state.stops.filter((stop) => !left.includes(stop));
+    return this.state.stops.filter((stop) => !left.includes(stop));
+  }
+
+  /**
+   * Replaces what is still to come, after the user accepted a change. `visitedCount` is how many
+   * stops were visited when the change was planned. A stop reached since then is part of `next`,
+   * so it must not be kept as well. Being there, the driver arrives at it again at once.
+   */
+  changeStops(next: Omit<DriveStop, 'number'>[], visitedCount = this.visitedStops().length) {
+    const visited = this.state.stops.slice(0, visitedCount);
     const stops = [...visited, ...next].map((stop, i) => ({ ...stop, number: i + 1 }));
     this.lastRequestAt = -Infinity;
     this.update({
