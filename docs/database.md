@@ -3,6 +3,9 @@
 PostgreSQL 17. The tables are defined in [schema.ts](../backend/src/db/schema.ts), and the SQL
 migrations are in [backend/drizzle](../backend/drizzle).
 
+There is also an [interactive version of this diagram](diagrams/database.html). GitHub shows HTML files
+as code, so download it and open it in a browser.
+
 ```mermaid
 erDiagram
   users ||--o{ sessions : has

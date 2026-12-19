@@ -8,8 +8,8 @@ Wayfinder turns a sentence such as "Take me to the mall, stop for fuel, and get 
 The model reads the request and picks from real search results. It never supplies a coordinate, a
 travel time or an arrival time, and nothing is saved until the user presses a button.
 
-Interactive versions of the diagrams are in [docs/diagrams](diagrams): the system, planning a trip, and
-driving with rerouting. GitHub shows HTML files as code, so download them and open them in a browser.
+Interactive versions of the diagrams are in [docs/diagrams](diagrams): the system, planning a trip,
+driving with rerouting, and the database. GitHub shows HTML files as code, so download them and open them in a browser.
 
 Related documents: [security and privacy](security-privacy.md), [API](api.md),
 [database](database.md), [test cases and results](test-cases.md),
