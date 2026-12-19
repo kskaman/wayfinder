@@ -1,24 +1,21 @@
 # Wayfinder
 
 Wayfinder is a navigation app that plans multi-stop trips from plain language. Ask for something
-like "Take me to the mall, stop for fuel, and get me there before 4:30 pm", and it finds real
-places, plans the route, and updates the plan as things change.
+like "Take me to the mall, stop for fuel, and get me there before 4:30 pm", and it finds real places, plans the route, and updates the plan as things change.
 
-The AI model only interprets the request and proposes steps. The server checks and runs every step
-and does all the calculations, so places, routes and travel times always come from a maps provider
-and never from the model.
+The AI model only interprets the request and proposes steps. The server checks and runs every step and does all the calculations, so places, routes and travel times always come from a maps provider and never from the model.
 
 ## Features
 
-| Feature | Capability in the brief | Acceptance scenario |
-| --- | --- | --- |
-| Plans a trip from a sentence, and asks when something is unclear | A. Trip-planning agent | **Ambiguous request**: "Take me to the mall and stop for gas" asks which mall |
-| Finds the best places and order, tells needs from wishes, and explains the choice | B. Constraints and optimization | **Constraint conflict**: an impossible deadline gets an explanation and up to three compromises |
-| Changes a trip on the road, after the driver accepts | A and B | **Mid-trip change**: "Add a pharmacy after the gas station, but keep my arrival deadline" |
-| Treats place names and addresses as data, never as instructions | J. Prompt-injection resistance | **Untrusted place content**: planted instructions change nothing that is saved |
-| Keeps the request and offers choosing places by hand | Baseline | **Provider or model outage**: the AI gets 10 seconds at most |
-| Tests the AI with 31 cases on three models, and records speed, cost and errors | I. Evaluation and observability | [Results](docs/test-cases.md) |
-| Map, current location or a typed start, live progress, rerouting after a wrong turn, history with delete | Baseline | |
+| Feature                                                                                                  | Capability in the brief         | Acceptance scenario                                                                             |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Plans a trip from a sentence, and asks when something is unclear                                         | A. Trip-planning agent          | **Ambiguous request**: "Take me to the mall and stop for gas" asks which mall                   |
+| Finds the best places and order, tells needs from wishes, and explains the choice                        | B. Constraints and optimization | **Constraint conflict**: an impossible deadline gets an explanation and up to three compromises |
+| Changes a trip on the road, after the driver accepts                                                     | A and B                         | **Mid-trip change**: "Add a pharmacy after the gas station, but keep my arrival deadline"       |
+| Treats place names and addresses as data, never as instructions                                          | J. Prompt-injection resistance  | **Untrusted place content**: planted instructions change nothing that is saved                  |
+| Keeps the request and offers choosing places by hand                                                     | Baseline                        | **Provider or model outage**: the AI gets 10 seconds at most                                    |
+| Tests the AI with 31 cases on three models, and records speed, cost and errors                           | I. Evaluation and observability | [Results](docs/test-cases.md)                                                                   |
+| Map, current location or a typed start, live progress, rerouting after a wrong turn, history with delete | Baseline                        |                                                                                                 |
 
 Capability B is partial: budget, fuel type, and choosing between fastest or scenic are not supported.
 Capabilities C to H are [designs only](docs/remaining-capabilities.md).
@@ -28,25 +25,25 @@ Both are labelled on screen. Automated tests never call a paid service.
 
 ## Documents
 
-| Document | Contents |
-| --- | --- |
-| [Architecture and AI design](docs/architecture.md) | Diagrams, model, prompt, tools, speed, cost, decisions and known weaknesses |
-| [Security and privacy](docs/security-privacy.md) | Data, retention, secrets, prompt injection, deletion and known gaps |
-| [API](docs/api.md) | Endpoints with examples, validation, errors and authentication |
-| [Database](docs/database.md) | Tables and their rules |
-| [Test cases and results](docs/test-cases.md) | AI evaluation, system cases and browser journeys |
+| Document                                                 | Contents                                                                        |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Architecture and AI design](docs/architecture.md)       | Diagrams, model, prompt, tools, speed, cost, decisions and known weaknesses     |
+| [Security and privacy](docs/security-privacy.md)         | Data, retention, secrets, prompt injection, deletion and known gaps             |
+| [API](docs/api.md)                                       | Endpoints with examples, validation, errors and authentication                  |
+| [Database](docs/database.md)                             | Tables and their rules                                                          |
+| [Test cases and results](docs/test-cases.md)             | AI evaluation, system cases and browser journeys                                |
 | [Remaining capabilities](docs/remaining-capabilities.md) | Designs for voice, memory, predictions, disruptions, photos and local knowledge |
 
 ## Stack
 
-| Layer | Technology |
-| --- | --- |
+| Layer    | Technology                                            |
+| -------- | ----------------------------------------------------- |
 | Frontend | React, TypeScript, Vite, Tailwind CSS, TanStack Query |
-| Backend | Node.js, Express, TypeScript, Zod |
-| Database | PostgreSQL, Drizzle ORM |
-| Maps | TomTom, drawn with MapLibre GL |
-| AI | Claude API |
-| Testing | Vitest, Supertest, Testing Library, Playwright |
+| Backend  | Node.js, Express, TypeScript, Zod                     |
+| Database | PostgreSQL, Drizzle ORM                               |
+| Maps     | TomTom, drawn with MapLibre GL                        |
+| AI       | Claude API                                            |
+| Testing  | Vitest, Supertest, Testing Library, Playwright        |
 
 ## Project structure
 
@@ -102,10 +99,10 @@ The app starts with simulated places, clearly labelled, and needs no API keys.
 
 `MAPS_PROVIDER` in `.env` chooses where places and routes come from. Restart after changing it.
 
-| Value | Source | Keys needed |
-| --- | --- | --- |
-| `simulated` | Made-up places, labelled as such | None |
-| `tomtom` | TomTom | `TOMTOM_SERVER_KEY`, `VITE_TOMTOM_BROWSER_KEY` |
+| Value       | Source                           | Keys needed                                    |
+| ----------- | -------------------------------- | ---------------------------------------------- |
+| `simulated` | Made-up places, labelled as such | None                                           |
+| `tomtom`    | TomTom                           | `TOMTOM_SERVER_KEY`, `VITE_TOMTOM_BROWSER_KEY` |
 
 Create two keys at <https://developer.tomtom.com>: one for the server, and one for the browser that
 can only draw the map. TomTom's free plan includes 2,500 place searches and 2,500 travel-time tables
@@ -177,5 +174,3 @@ pnpm ai:stats                                              # speed, errors and c
 ## AI coding tools
 
 Built with help from Claude Code.
-#   w a y f i n d e r  
- 

@@ -8,6 +8,9 @@ Wayfinder turns a sentence such as "Take me to the mall, stop for fuel, and get 
 The model reads the request and picks from real search results. It never supplies a coordinate, a
 travel time or an arrival time, and nothing is saved until the user presses a button.
 
+Interactive versions of the diagrams are in [docs/diagrams](diagrams): the system, planning a trip, and
+driving with rerouting. GitHub shows HTML files as code, so download them and open them in a browser.
+
 Related documents: [security and privacy](security-privacy.md), [API](api.md),
 [database](database.md), [test cases and results](test-cases.md),
 [designs for the capabilities that were not built](remaining-capabilities.md).
@@ -309,6 +312,8 @@ computer in December 2026, so they are observations and not a guarantee.
 - Budget, fuel or charging type, and choosing between fastest, fewest stops or scenic are not
   supported.
 - Only trips that start now, with up to four stops before the destination.
+- A very long drive, such as to another province, is planned without a special warning. The travel time
+  is shown before the user saves the trip.
 - TomTom does not report accessible parking, and has opening hours for some cities only. These often
   show as "not confirmed".
 
