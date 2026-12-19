@@ -14,7 +14,7 @@ import {
   type Car,
 } from './map-config';
 import { drawDriven } from './map-layers';
-import { easeOut, headingOf, mix, mixPoints, turnBetween } from './map-motion';
+import { easeOut, headingOf, mix, mixPoints, shareDone, turnBetween } from './map-motion';
 
 /** The car points along the road this far ahead, so it turns with the road. */
 const LOOK_AHEAD_M = 15;
@@ -73,7 +73,7 @@ export function followCar(
   };
 
   const moveMap = (now: number) => {
-    const share = glide ? Math.min(1, (now - glide.startedAt) / GLIDE_MS) : 1;
+    const share = glide ? shareDone(glide.startedAt, GLIDE_MS, now) : 1;
     const view = glide?.view ?? readView();
     const k = easeOut(share);
     const padding = getCovered();
@@ -114,9 +114,9 @@ export function followCar(
   function draw(now: number) {
     frame = 0;
     if (!target) return;
-    const elapsedMs = Math.min(100, now - lastFrameAt);
+    const elapsedMs = Math.min(100, Math.max(0, now - lastFrameAt));
     lastFrameAt = now;
-    const share = step.durationMs ? Math.min(1, (now - step.startedAt) / step.durationMs) : 1;
+    const share = shareDone(step.startedAt, step.durationMs, now);
 
     const { route, isOnRoute } = target;
     if (route && isOnRoute && from.route === route) {
@@ -187,6 +187,8 @@ export function followCar(
   window.addEventListener('pointercancel', release);
   map.on('movestart', onMove);
   map.on('moveend', onMove);
+  // A parked car sends no new positions, so a window of another size needs its own frame.
+  map.on('resize', run);
 
   return {
     recenter,
@@ -217,6 +219,7 @@ export function followCar(
       window.removeEventListener('pointercancel', release);
       map.off('movestart', onMove);
       map.off('moveend', onMove);
+      map.off('resize', run);
       marker.remove();
       drawDriven(map, []);
     },

@@ -1,8 +1,7 @@
 import type { PlanOption, TripDetail } from '@wayfinder/shared';
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { ActiveDrive } from '../components/drive/ActiveDrive';
-import { DriveSetup } from '../components/drive/DriveSetup';
 import { MapLayout } from '../components/layout/MapLayout';
 import { TripBar } from '../components/layout/TopBar';
 import type { MapContent } from '../components/map/map-config';
@@ -11,7 +10,7 @@ import type { DriveLinkState } from '../components/plan/SaveTrip';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Notice } from '../components/ui/Notice';
 import type { DriveStop } from '../driving/route-progress';
-import { useTrip } from '../hooks/useTrips';
+import { useTrip, useUpdateTrip } from '../hooks/useTrips';
 
 const NO_MAP_CONTENT: MapContent = { points: [] };
 
@@ -41,34 +40,26 @@ export function DrivePage() {
   );
 }
 
-type Drive = {
-  stops: DriveStop[];
-  nextNumber: number;
-  simulatedStart?: Start;
-};
+type Drive = { stops: DriveStop[]; nextNumber: number; simulatedStart?: Start };
 
+/** Opening a trip is starting it, so the drive begins at once. */
 function DriveTrip({ trip }: { trip: TripDetail }) {
   const { state } = useLocation() as { state: DriveLinkState | null };
-  const [drive, setDrive] = useState<Drive>();
-  // Kept while the stops are the same, so the map does not move when only the status changes.
-  const stops = useMemo(() => listStops(trip.stops), [trip.stops]);
-  const nextNumber = trip.stops.filter((stop) => stop.done).length + 1;
+  const { mutate: updateTrip, ...starting } = useUpdateTrip();
 
-  const plannedRoute = stops && findPlannedRoute(stops, state?.planned);
+  const begin = (): Drive | undefined => {
+    const stops = listStops(trip.stops);
+    return stops && { stops, nextNumber: trip.stops.filter((stop) => stop.done).length + 1 };
+  };
+  // Kept, because arriving removes the stored places while the result is still on screen.
+  const [drive, setDrive] = useState(begin);
 
-  // First, because arriving removes the stored places while the result is still on screen.
-  if (drive) {
-    return (
-      <ActiveDrive
-        trip={trip}
-        {...drive}
-        plannedRoute={plannedRoute}
-        keepToRoute={state?.keepToRoute ?? false}
-        onStop={() => setDrive(undefined)}
-      />
-    );
-  }
-  if (!stops) {
+  const isNew = drive !== undefined && trip.status === 'confirmed';
+  useEffect(() => {
+    if (isNew) updateTrip({ tripId: trip.id, status: 'active' });
+  }, [isNew, updateTrip, trip.id]);
+
+  if (!drive) {
     return (
       <MapLayout map={NO_MAP_CONTENT}>
         <Notice>
@@ -81,15 +72,25 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
       </MapLayout>
     );
   }
+  if (starting.isError) {
+    return (
+      <MapLayout>
+        <Notice tone="danger">{starting.error.message}</Notice>
+        <Button onClick={() => updateTrip({ tripId: trip.id, status: 'active' })}>Try again</Button>
+      </MapLayout>
+    );
+  }
   return (
-    <DriveSetup
+    <ActiveDrive
+      // A simulated drive and the real one have nothing in common but the trip.
+      key={drive.simulatedStart ? 'simulated' : 'real'}
       trip={trip}
-      stops={stops}
-      nextNumber={nextNumber}
-      plannedRoute={plannedRoute}
+      {...drive}
       plannedStart={state?.start}
-      onDrive={() => setDrive({ stops, nextNumber })}
-      onSimulate={(simulatedStart) => setDrive({ stops, nextNumber, simulatedStart })}
+      plannedRoute={findPlannedRoute(drive.stops, state?.planned)}
+      keepToRoute={state?.keepToRoute ?? false}
+      onSimulate={(simulatedStart) => setDrive({ ...(begin() ?? drive), simulatedStart })}
+      onStopSimulation={() => setDrive(begin() ?? { ...drive, simulatedStart: undefined })}
     />
   );
 }

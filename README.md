@@ -139,8 +139,8 @@ the best route at that time.
 The map follows the car and turns with it. Move the map to look around, and press **Re-centre** to go
 back. It also goes back by itself after ten seconds.
 
-To try it at a desk, plan a trip, press **Start trip now**, then **Start simulated drive**. The simulated
-car can take a wrong turn. It never changes the saved trip.
+**Start trip** begins the drive at once. To try it at a desk, press **Simulate this drive** there. The
+simulated car can take a wrong turn, and nothing it does is saved with the trip.
 
 At each stop the app asks you to mark it done and continue. If you just drive away, it is marked for
 you. A stop that is done is never planned again, and the drive goes on from there if you close the page.

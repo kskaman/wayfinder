@@ -10,6 +10,13 @@ export const mixPoints = (from: Coordinates, to: Coordinates, share: number): Co
   lng: mix(from.lng, to.lng, share),
 });
 
+/**
+ * How much of a movement is done, from 0 to 1. A browser can draw a frame with a time from just
+ * before the movement began, so that counts as 0.
+ */
+export const shareDone = (startedAt: number, durationMs: number, now: number) =>
+  durationMs > 0 ? Math.min(1, Math.max(0, (now - startedAt) / durationMs)) : 1;
+
 /** Fast at first, then slowing down into place. */
 export const easeOut = (share: number) => 1 - (1 - share) ** 3;
 

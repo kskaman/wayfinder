@@ -180,7 +180,6 @@ const statusChanges = () => sent.filter(({ method }) => method === 'PATCH').map(
 
 it('drives a saved trip and completes it on arrival', async () => {
   open();
-  await press('Start driving');
   expect(await screen.findByText('Finding your position…')).toBeTruthy();
   expect(statusChanges()).toEqual([{ status: 'active' }]);
 
@@ -200,7 +199,6 @@ it('drives a saved trip and completes it on arrival', async () => {
 
 it('explains what to do when location is refused', async () => {
   open();
-  await press('Start driving');
   await screen.findByText('Finding your position…');
   act(() => device!.onError({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError));
   expect(await screen.findByText(/Allow location for this site/)).toBeTruthy();
@@ -213,22 +211,23 @@ it('explains what to do when location is refused', async () => {
 
 it('labels a simulated drive, and leaves the saved trip and the device location alone', async () => {
   open({ start: { title: 'Your location', location: start } });
-  expect(await screen.findByText('Where you planned this trip from')).toBeTruthy();
-  await press('Start simulated drive');
+  await press('Simulate this drive');
   expect(await screen.findByText('Simulated drive')).toBeTruthy();
   expect(await screen.findByText('Next stop')).toBeTruthy();
-  expect(statusChanges()).toEqual([]);
-  expect(device).toBeUndefined();
+  const before = device;
   await press('Stop simulation');
-  expect(await screen.findByText('Drive this trip')).toBeTruthy();
+  // Back on the road with the real position, and nothing was marked as done.
+  expect(await screen.findByText('Finding your position…')).toBeTruthy();
+  expect(device).not.toBe(before);
+  expect(sent.some(({ method }) => method === 'PUT')).toBe(false);
 });
 
 it('does not complete the saved trip when a simulated drive arrives', async () => {
   durationS = 5;
   open({ start: { title: 'Your location', location: start } });
-  await press('Start simulated drive');
+  await press('Simulate this drive');
   expect(await screen.findByText('You have arrived', {}, { timeout: 4000 })).toBeTruthy();
-  expect(statusChanges()).toEqual([]);
+  expect(statusChanges()).toEqual([{ status: 'active' }]);
 });
 
 /** Puts a stop before the mall, at the pharmacy's position. */
@@ -239,7 +238,6 @@ function addStop(label: string, done = false) {
 }
 async function startDriving() {
   open();
-  await press('Start driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);
 }
@@ -253,7 +251,6 @@ const bodiesTo = (path: string) => sent.filter((r) => r.path === path).map((r) =
 
 it('changes the trip on the road only after the driver accepts it', async () => {
   open();
-  await press('Start driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);
   await addPharmacy();
@@ -277,12 +274,13 @@ it('changes the trip on the road only after the driver accepts it', async () => 
 
 it('keeps a change in a simulated drive out of the saved trip, and builds on it', async () => {
   open({ start: { title: 'Your location', location: start } });
-  await press('Start simulated drive');
+  await press('Simulate this drive');
   await addPharmacy();
   expect(screen.getByText(/Paused while you change the trip/)).toBeTruthy();
   await press('Use this trip');
   await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(2));
-  expect(sent.some(({ method }) => method === 'PUT' || method === 'PATCH')).toBe(false);
+  expect(sent.some(({ method }) => method === 'PUT')).toBe(false);
+  expect(statusChanges()).toEqual([{ status: 'active' }]);
 
   await addPharmacy();
   expect(bodiesTo('/plans')[1]).toMatchObject({ drive: { basedOn: accepted } });
@@ -418,7 +416,6 @@ it('starts on the roads picked with the plan, but not after the trip was changed
   addStop('pharmacy');
   trip.stops[2]!.placeId = 'mall';
   open({ planned: chosen, keepToRoute: true });
-  await press('Start driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);
   await screen.findByText('Next stop');
@@ -430,7 +427,6 @@ it('starts on the roads picked with the plan, but not after the trip was changed
   sent = [];
   trip.stops[1]!.placeId = 'another pharmacy';
   open({ planned: chosen, keepToRoute: true });
-  await press('Continue driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);
   await screen.findByText('Next stop');
@@ -441,20 +437,20 @@ it('waits for an answer in a simulated drive, and leaves the saved trip alone', 
   durationS = 5;
   addStop('gas');
   open({ start: { title: 'Your location', location: start } });
-  await press('Start simulated drive');
+  await press('Simulate this drive');
   await screen.findByRole('dialog', {}, { timeout: 4000 });
   // Longer than the simulated visit would take.
   await new Promise((resolve) => setTimeout(resolve, 3500));
   expect(screen.getByText('You are at')).toBeTruthy();
   await press('Mark done and continue');
   expect(await screen.findByText('You have arrived', {}, { timeout: 4000 })).toBeTruthy();
-  expect(sent.some(({ method }) => method === 'PUT' || method === 'PATCH')).toBe(false);
+  expect(sent.some(({ method }) => method === 'PUT')).toBe(false);
+  expect(statusChanges()).toEqual([{ status: 'active' }]);
 }, 15_000);
 
 it('keeps driving the old trip when a change cannot be saved', async () => {
   changeFails = true;
   open();
-  await press('Start driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);
   await addPharmacy();
@@ -467,7 +463,7 @@ it('keeps driving the old trip when a change cannot be saved', async () => {
 it('stops the simulated car while the driver changes the trip', async () => {
   durationS = 60;
   open({ start: { title: 'Your location', location: start } });
-  await press('Start simulated drive');
+  await press('Simulate this drive');
   await press('Change trip');
   const panel = () => screen.getByText('Next stop').parentElement!.textContent;
   const before = panel();
@@ -480,7 +476,6 @@ it('stops the simulated car while the driver changes the trip', async () => {
 
 it('keeps the trip when the driver decides against the change', async () => {
   open();
-  await press('Start driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);
   await addPharmacy();
@@ -497,5 +492,5 @@ it.each([
   trip = stored;
   open();
   expect(await screen.findByText(message)).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Start driving' })).toBeNull();
+  expect(statusChanges()).toEqual([]);
 });

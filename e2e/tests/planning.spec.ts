@@ -80,7 +80,7 @@ test('explains a conflict and saves the compromise the user picks', async ({ pag
 
   await press(page, 'Save for later');
   await page.getByRole('link', { name: 'Start trip' }).click();
-  await expect(page.getByRole('heading', { name: 'Drive this trip' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Driving', exact: true })).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(kept);
 });
 

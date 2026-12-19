@@ -42,7 +42,6 @@ test('adds a pharmacy on the road, keeps the deadline, and drives to the end', a
     ],
   ]);
   await saveTrip(page, url);
-  await press(page, 'Start driving');
   await expect(page.getByText('Next stop')).toBeVisible();
   await expect(page.getByText(/^In time for/)).toBeVisible();
 
@@ -80,7 +79,6 @@ test('adds a pharmacy on the road, keeps the deadline, and drives to the end', a
 
   // Closing the page loses neither the change nor the progress.
   await page.reload();
-  await press(page, 'Continue driving');
   await expect(page.getByRole('listitem')).toHaveText([/gas.*Done/, /pharmacy/, /mall/]);
   await moveTo(context, PHARMACY);
   const arrival = page.getByRole('dialog', { name: 'You have reached pharmacy' });
@@ -101,16 +99,16 @@ test('adds a pharmacy on the road, keeps the deadline, and drives to the end', a
 test('finds a new route after a wrong turn in a simulated drive', async ({ page, startApp }) => {
   const { url } = await startApp(planGasAndMall);
   await saveTrip(page, url);
-  await press(page, 'Start simulated drive');
+  await press(page, 'Simulate this drive');
   await expect(page.getByText('Simulated drive', { exact: true })).toBeVisible();
   await expect(page.getByText('Next stop')).toBeVisible();
   await press(page, 'Take a wrong turn');
   await expect(page.getByText(/New route found/)).toBeVisible({ timeout: 20_000 });
   await press(page, 'Stop simulation');
 
-  // The saved trip was never started.
+  // The simulation finished nothing, so the trip can still be driven.
   await page.getByRole('link', { name: 'History' }).click();
-  await expect(page.getByText(/^Saved/)).toBeVisible();
+  await expect(page.getByText('Continue trip')).toBeVisible();
 });
 
 test('starts a trip straight from the plan, and saves it once', async ({ page, startApp }) => {
@@ -121,7 +119,6 @@ test('starts a trip straight from the plan, and saves it once', async ({ page, s
   expect((await (await page.request.get(`${url}/api/v1/trips`)).json()).trips).toEqual([]);
 
   await press(page, 'Start trip now');
-  await press(page, 'Start driving');
   await expect(page.getByText('Next stop')).toBeVisible();
   const { trips } = await (await page.request.get(`${url}/api/v1/trips`)).json();
   expect(trips).toMatchObject([{ status: 'active' }]);
@@ -137,31 +134,30 @@ test('drives the road that the user picked, until the trip is opened from the hi
   await page.getByText('Route 2').click();
   await expect(page.getByRole('radio', { name: /^Route 2/ })).toBeChecked();
 
-  const sentRoads = async () => {
+  const sentRoads = async (start: () => Promise<void>) => {
     const request = page.waitForRequest(/\/directions$/);
-    await page.getByRole('button', { name: /^(Start|Continue) driving$/ }).click();
+    await start();
     const response = (await (await request).response())!;
     expect(response.status()).toBe(200);
     return (await request).postDataJSON().roads;
   };
-  await press(page, 'Start trip now');
-  expect(await sentRoads()).toHaveLength(2);
+  expect(await sentRoads(() => press(page, 'Start trip now'))).toHaveLength(2);
   await expect(page.getByText('Next stop')).toBeVisible();
 
   await page.getByRole('link', { name: 'History' }).click();
-  await page.getByRole('link', { name: /Continue|Start trip|Drive/ }).click();
-  expect(await sentRoads()).toBeUndefined();
+  const trip = page.getByRole('link', { name: /Continue|Start trip|Drive/ });
+  expect(await sentRoads(() => trip.click())).toBeUndefined();
 });
 
 test("never shows one user's trips to another", async ({ browser, page, startApp }) => {
   const { url } = await startApp(planGasAndMall);
   await saveTrip(page, url);
-  await expect(page.getByRole('heading', { name: 'Drive this trip' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Driving', exact: true })).toBeVisible();
   const tripUrl = page.url();
 
   const stranger = await (await browser.newContext()).newPage();
   await stranger.goto(tripUrl);
-  await expect(stranger.getByRole('heading', { name: 'Drive this trip' })).toBeHidden();
+  await expect(stranger.getByRole('heading', { name: 'Driving', exact: true })).toBeHidden();
   await expect(stranger.getByText(/not found|does not exist/i)).toBeVisible();
   await stranger.goto(`${url}/history`);
   await expect(stranger.getByText('No saved trips.')).toBeVisible();

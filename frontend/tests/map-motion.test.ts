@@ -1,6 +1,18 @@
 import { expect, it } from 'vitest';
-import { circleAround, findLabelSpot, turnBetween } from '../src/components/map/map-motion';
+import {
+  circleAround,
+  findLabelSpot,
+  shareDone,
+  turnBetween,
+} from '../src/components/map/map-motion';
 import { distanceM } from '../src/driving/route-progress';
+
+it('never moves backwards when a frame is older than the movement', () => {
+  expect(shareDone(1000, 700, 985)).toBe(0);
+  expect(shareDone(1000, 700, 1350)).toBe(0.5);
+  expect(shareDone(1000, 700, 5000)).toBe(1);
+  expect(shareDone(1000, 0, 985)).toBe(1);
+});
 
 it('turns the short way round', () => {
   expect(turnBetween(350, 10)).toBe(20);

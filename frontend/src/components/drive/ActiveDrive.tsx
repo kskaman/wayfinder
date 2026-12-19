@@ -14,6 +14,7 @@ import { ChangeTrip, type AcceptedChange } from './ChangeTrip';
 import { DriveLayout } from './DriveLayout';
 import { DriveNotices } from './DriveNotices';
 import { DrivePanel } from './DrivePanel';
+import { SimulateDrive } from './SimulateDrive';
 import { StopList } from './StopList';
 
 type ActiveDriveProps = {
@@ -22,15 +23,19 @@ type ActiveDriveProps = {
   nextNumber: number;
   /** Given for a simulated drive, which never changes the saved trip. */
   simulatedStart?: Start;
+  /** Where the trip was planned from. */
+  plannedStart?: Start;
   /** The route shown with the plan. It stays on the map until the drive has its own. */
   plannedRoute?: Route;
   /** True when the driver picked that route. The drive keeps to it until the driver leaves it. */
   keepToRoute: boolean;
-  onStop: () => void;
+  onSimulate: (start: Start) => void;
+  onStopSimulation: () => void;
 };
 
 export function ActiveDrive(props: ActiveDriveProps) {
-  const { trip, simulatedStart, plannedRoute, keepToRoute, onStop, ...first } = props;
+  const { trip, simulatedStart, plannedStart, plannedRoute, keepToRoute, ...rest } = props;
+  const { onSimulate, onStopSimulation, ...first } = rest;
   const navigate = useNavigate();
   const drive = useDrive({
     ...first,
@@ -119,7 +124,12 @@ export function ActiveDrive(props: ActiveDriveProps) {
     );
 
   return (
-    <DriveLayout stops={route?.stops ?? stops} route={route ?? plannedRoute} car={car}>
+    <DriveLayout
+      stops={route?.stops ?? stops}
+      route={route ?? plannedRoute}
+      start={car ? undefined : (simulatedStart ?? plannedStart)}
+      car={car}
+    >
       {isSimulated && (
         <Notice>
           <strong>Simulated drive</strong>, {SIMULATED_SPEED} times normal speed. Not your real
@@ -198,7 +208,7 @@ export function ActiveDrive(props: ActiveDriveProps) {
           </Button>
         )}
         {isSimulated ? (
-          <Button variant="secondary" onClick={onStop}>
+          <Button variant="secondary" onClick={onStopSimulation}>
             {hasArrived ? 'Back to the trip' : 'Stop simulation'}
           </Button>
         ) : hasArrived ? (
@@ -214,6 +224,13 @@ export function ActiveDrive(props: ActiveDriveProps) {
           />
         )}
       </div>
+
+      {!isSimulated && visited.length === 0 && !isChanging && (
+        <SimulateDrive
+          start={plannedStart ?? (fix && { title: 'Your location', location: fix.location })}
+          onSimulate={onSimulate}
+        />
+      )}
     </DriveLayout>
   );
 }
