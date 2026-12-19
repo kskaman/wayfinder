@@ -91,10 +91,9 @@ export { expect };
 
 export const press = (tab: Page, name: string) => tab.getByRole('button', { name }).click();
 
-/** Opens the app, shares the location, and sends the request as a user would type it. */
+/** Opens the app, waits until it has the location, and sends the request as a user would type it. */
 export async function askFor(tab: Page, url: string, request: string) {
   await tab.goto(url);
-  await press(tab, 'Use my current location');
   await expect(tab.getByText('Accurate to about 10 m')).toBeVisible();
   await say(tab, 'Where are you going?', request);
 }

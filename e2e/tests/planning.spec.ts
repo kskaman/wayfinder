@@ -91,7 +91,6 @@ test('keeps the request when the AI never answers, and plans by hand without loc
   await context.clearPermissions();
   const { url } = await startApp(['hang']);
   await page.goto(url);
-  await press(page, 'Use my current location');
   await expect(page.getByText('Location access is blocked.')).toBeVisible();
   await page.getByLabel('Starting place').fill('coffee');
   await press(page, 'Search');

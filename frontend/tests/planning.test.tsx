@@ -90,7 +90,8 @@ beforeEach(() => {
   vi.stubGlobal('navigator', {
     ...navigator,
     geolocation: {
-      getCurrentPosition: (success: PositionCallback) =>
+      clearWatch: () => {},
+      watchPosition: (success: PositionCallback) =>
         success({
           coords: { latitude: start.lat, longitude: start.lng, accuracy: 10 },
         } as GeolocationPosition),
@@ -121,7 +122,6 @@ async function ask(text: string, ...answers: Response[]) {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await userEvent.click(screen.getByRole('button', { name: 'Use my current location' }));
   await userEvent.type(screen.getByLabelText('Where are you going?'), `${text}{Enter}`);
 }
 
@@ -287,6 +287,7 @@ it('asks for a start before it plans anything', async () => {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  await userEvent.click(screen.getByRole('button', { name: 'Change starting place' }));
   await userEvent.type(screen.getByLabelText('Where are you going?'), 'The mall{Enter}');
   expect(screen.getByText('Choose a start first.')).toBeTruthy();
   expect(sent).toHaveLength(0);

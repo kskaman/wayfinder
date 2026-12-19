@@ -1,5 +1,5 @@
 import type { Coordinates } from '@wayfinder/shared';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type GeolocationState =
   | { status: 'idle' }
@@ -8,30 +8,58 @@ export type GeolocationState =
   | { status: 'failed'; reason: 'denied' | 'unavailable' | 'timeout' | 'unsupported' };
 
 const FAILURE_REASONS = { 1: 'denied', 2: 'unavailable', 3: 'timeout' } as const;
+/** Devices often report a problem first and find the location a moment later. */
+export const SECOND_CHANCE_MS = 10_000;
 
-/** Asks for the location only when `locate` is called, never on page load. */
+/** Finds the location once. Nothing is asked until `locate` is called. */
 export function useGeolocation() {
   const [state, setState] = useState<GeolocationState>({ status: 'idle' });
+  const stopRef = useRef<() => void>(undefined);
+
+  const stop = useCallback(() => {
+    stopRef.current?.();
+    stopRef.current = undefined;
+  }, []);
+  useEffect(() => stop, [stop]);
 
   const locate = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setState({ status: 'failed', reason: 'unsupported' });
       return;
     }
+    stop();
     setState({ status: 'locating' });
-    navigator.geolocation.getCurrentPosition(
+
+    let giveUp: ReturnType<typeof setTimeout> | undefined;
+    const finish = (result: GeolocationState) => {
+      stop();
+      setState(result);
+    };
+    // Watching goes on after a temporary problem. Asking for one position would end there.
+    const id = navigator.geolocation.watchPosition(
       ({ coords }) =>
-        setState({
+        finish({
           status: 'located',
           coordinates: { lat: coords.latitude, lng: coords.longitude },
           accuracyM: coords.accuracy,
         }),
-      (error) => setState({ status: 'failed', reason: FAILURE_REASONS[error.code as 1 | 2 | 3] }),
+      (error) => {
+        const reason = FAILURE_REASONS[error.code as 1 | 2 | 3];
+        if (reason === 'denied') return finish({ status: 'failed', reason });
+        giveUp ??= setTimeout(() => finish({ status: 'failed', reason }), SECOND_CHANCE_MS);
+      },
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
     );
-  }, []);
+    stopRef.current = () => {
+      navigator.geolocation.clearWatch(id);
+      clearTimeout(giveUp);
+    };
+  }, [stop]);
 
-  const reset = useCallback(() => setState({ status: 'idle' }), []);
+  const reset = useCallback(() => {
+    stop();
+    setState({ status: 'idle' });
+  }, [stop]);
 
   return { state, locate, reset };
 }

@@ -34,11 +34,15 @@ const FORM_TEXT = {
 
 export function PlanPage() {
   const geolocation = useGeolocation();
+  const { locate } = geolocation;
   const [startPlace, setStartPlace] = useState<{ place: Place; source: DataSource }>();
   const [text, setText] = useState('');
   const [choosingByHand, setChoosingByHand] = useState(false);
   const [selected, setSelected] = useState(0);
   const { response, request, progress, reset } = usePlanner();
+
+  // So the map opens with a pin where the user is, and the trip starts there unless they change it.
+  useEffect(() => locate(), [locate]);
 
   const located = geolocation.state;
   const start = useMemo((): Start | undefined => {
@@ -70,6 +74,8 @@ export function PlanPage() {
   const { error } = request;
   const aiIsDown = error instanceof ApiRequestError && error.code === 'AI_UNAVAILABLE';
   const showManual = !trip && (choosingByHand || aiIsDown);
+  const missingStart =
+    located.status === 'locating' ? 'Waiting for your location.' : 'Choose a start first.';
   const form = FORM_TEXT[trip ? 'change' : response ? 'answer' : 'new'];
 
   const send = (input: PlannerInput) => {
@@ -162,7 +168,7 @@ export function PlanPage() {
           onTextChange={setText}
           isPending={request.isPending}
           progress={progress}
-          blockedReason={start ? undefined : 'Choose a start first.'}
+          blockedReason={start ? undefined : missingStart}
           onSubmit={() => send({ message: text.trim() })}
         />
         {error && <Notice tone="danger">{error.message}</Notice>}

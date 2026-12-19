@@ -19,11 +19,13 @@ const FAILURE_TEXT: Record<FailureReason, string> = {
 type StartPointPickerProps = {
   geolocation: GeolocationState;
   onLocate: () => void;
+  onStopLocating: () => void;
   onSelectPlace: (place: Place, source: DataSource) => void;
 };
 
 /** The app works fully without location access: typing a starting place is always possible. */
-export function StartPointPicker({ geolocation, onLocate, onSelectPlace }: StartPointPickerProps) {
+export function StartPointPicker(props: StartPointPickerProps) {
+  const { geolocation, onLocate, onStopLocating, onSelectPlace } = props;
   const [typing, setTyping] = useState(false);
   const failed = geolocation.status === 'failed';
   const locating = geolocation.status === 'locating';
@@ -44,7 +46,14 @@ export function StartPointPicker({ geolocation, onLocate, onSelectPlace }: Start
           onSelect={onSelectPlace}
         />
       ) : (
-        <Button variant="link" onClick={() => setTyping(true)}>
+        <Button
+          variant="link"
+          onClick={() => {
+            // A location found now would replace the search while the user is typing.
+            onStopLocating();
+            setTyping(true);
+          }}
+        >
           Enter a starting place instead
         </Button>
       )}

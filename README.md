@@ -120,6 +120,11 @@ before an app may give live turn-by-turn directions, so Wayfinder does not have 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.
 
+### Your location
+
+The Plan page asks for your location when it opens, marks it on the map and uses it as the start. Press
+**Change** to start somewhere else. If you refuse, or the device cannot find it, you type a starting place.
+
 ### Driving
 
 While driving, the browser itself works out progress, arrival times and wrong turns. It sends the

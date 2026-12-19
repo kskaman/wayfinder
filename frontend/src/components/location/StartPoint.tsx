@@ -14,10 +14,15 @@ type StartPointProps = {
 };
 
 export function StartPoint({ start, geolocation, onSelectPlace, onClear }: StartPointProps) {
-  const { state, locate } = geolocation;
+  const { state, locate, reset } = geolocation;
   if (!start) {
     return (
-      <StartPointPicker geolocation={state} onLocate={locate} onSelectPlace={onSelectPlace} />
+      <StartPointPicker
+        geolocation={state}
+        onLocate={locate}
+        onStopLocating={reset}
+        onSelectPlace={onSelectPlace}
+      />
     );
   }
   const accuracy =

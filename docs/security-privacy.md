@@ -10,6 +10,7 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 
 | Data | Where it is kept | How long |
 | --- | --- | --- |
+| Location found when the Plan page opens | In the browser, to show it on the map and as the start. Sent to the API only with a plan | Until the page is closed |
 | Starting location of a plan or change | In the API's memory as part of a conversation. Never in the database | Up to 2 hours, or until restart |
 | Position while driving | In the browser. Sent to the API only to get a route or change the trip | Not kept, except as the start of a change |
 | What the user types, and the places found | Same conversation, in memory | Same |
@@ -37,7 +38,7 @@ trips.
 | --- | --- | --- |
 | Anthropic | The user's words, local time, names and addresses of places found, distance in whole kilometres, the current trip | Coordinates, user or session ID |
 | TomTom, from the server | Search words written by the model or the user, coordinates of the start and stops, position when a route is requested while driving, and the roads to keep to if the driver picked some | User or session ID, the conversation |
-| TomTom, from the browser | Map tile requests, which show the visitor's IP address and the area viewed | Trips or messages |
+| TomTom, from the browser | Map tile requests, which show the visitor's IP address and the area viewed. With location allowed, that is the area around the user as soon as the app opens | Trips or messages |
 
 If a user types their own address, it is part of their words and reaches Anthropic.
 
@@ -50,7 +51,7 @@ with exceptions such as content flagged for breaking its usage policy, and
 
 | Control | Effect |
 | --- | --- |
-| Refuse location | Planning works with a typed starting place, and a drive can be simulated. A real drive needs location |
+| Refuse location | The browser asks when the app opens. After a refusal, planning works with a typed starting place, and a drive can be simulated. A real drive needs location |
 | Delete one trip, or all trips | Removed from the database at once, with their stops |
 | Nothing is saved without a click | Planning alone stores no trip. Changes need a second confirmation |
 | Choose places by hand | The AI is not used at all |

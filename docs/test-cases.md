@@ -92,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 37 of the 216 automated tests (216 pass). They use scripted replies instead of a real model,
+These are 38 of the 218 automated tests (218 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -133,7 +133,8 @@ so they are free and run on every code change.
 | S34 | Other routes | The driver leaves the picked road | The drive takes the best route from there | As expected | Pass |
 | S35 | Waiting for the AI | Planning takes a few seconds | The page names each step when the server starts it | As expected | Pass |
 | S36 | Waiting for the AI | The AI fails halfway, after steps were already shown | The error is shown without its reason, and the text is kept | As expected | Pass |
-| S27 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
+| S37 | Location | The device reports a problem first and finds the location a moment later | No error is shown, and the trip starts at the location found | As expected | Pass |
+| S38 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
 
 ## Part 3: whole journeys in Chrome
 
