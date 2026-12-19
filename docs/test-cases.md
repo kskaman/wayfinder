@@ -92,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 25 of the 175 automated tests (175 pass). They use scripted replies instead of a real model,
+These are 27 of the 180 automated tests (180 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -122,6 +122,8 @@ so they are free and run on every code change.
 | S23 | Privacy | A trip ends | Its exact places are deleted, and only words such as "gas" stay in the history | As expected | Pass |
 | S24 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
 | S25 | Privacy | Saving a trip fails in the database, and the error quotes the trip | The log gets the error code, without the label, the coordinates or any ID | As expected | Pass |
+| S26 | Privacy | A user's 30-day session ends | The user, their session and their trips are deleted, and other users keep theirs | As expected | Pass |
+| S27 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
 
 ## Part 3: whole journeys in Chrome
 

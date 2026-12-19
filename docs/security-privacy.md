@@ -13,8 +13,8 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 | Starting location of a plan or change | In the API's memory as part of a conversation. Never in the database | Up to 2 hours, or until restart |
 | Position while driving | In the browser. Sent to the API only to get a route or change the trip | Not kept, except as the start of a change |
 | What the user types, and the places found | Same conversation, in memory | Same |
-| Session | Database: a random user ID and a hash of the cookie's token | The session works for 30 days. See [known gaps](#known-gaps) |
-| Saved trip: stop labels, deadline, visit lengths, accessible-parking needs, status | Database | Until the user deletes it |
+| Session | Database: a random user ID and a hash of the cookie's token | 30 days from the first visit. Then both are deleted within about a day |
+| Saved trip: stop labels, deadline, visit lengths, accessible-parking needs, status | Database | Until the user deletes it, or their session ends |
 | Exact places of a trip: place ID and coordinates | Database | Until the trip ends, at most one day |
 | Measurements of AI calls: step, time, tokens, cost, error code | Database, with no user ID, text or location | No limit set yet |
 | Next stop of the trip being driven | Browser storage | Until the trip ends |
@@ -27,6 +27,9 @@ Exact places are removed when a trip is completed or cancelled. A job that runs 
 hour removes any that are more than a day old. This also follows TomTom's terms, which do not allow
 search results to be stored. Keeping them for the length of a trip is our reading of what driving it
 requires, and it should be confirmed with TomTom before any public release.
+
+A second job, at startup and once a day, deletes users whose session has ended, together with their
+trips.
 
 ## What other companies receive
 
@@ -114,13 +117,13 @@ full plan, and nothing is saved until they accept it.
 
 These are acceptable for a local demonstration, and would need work before a public release.
 
-- Deleting all trips leaves an empty anonymous user and session in the database. There is no "delete
-  everything" button, and expired sessions are refused but not yet removed.
+- Deleting all trips leaves an empty anonymous user and session in the database until the session
+  ends. There is no "delete everything" button.
 - A deleted trip's conversation stays in memory for up to two hours.
-- Trip history has no automatic end date, and AI measurements are kept without a limit.
+- AI measurements are kept without a limit.
 - Accessible-parking needs stay with a trip until it is deleted. They can hint at a disability.
-- There are no accounts, so clearing cookies loses the history, and anyone using the same browser can
-  see it.
+- There are no accounts, so anyone using the same browser can see the history. Clearing cookies loses
+  access to it, but the trips stay in the database until the session ends.
 - The API sends strict security headers, but the page is served by the development server without a
   content security policy.
 - Rate limits are kept in memory. Behind a proxy, every visitor would share one limit until the proxy

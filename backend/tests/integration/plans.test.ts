@@ -1,5 +1,5 @@
 import { planResponseSchema, tripDetailSchema, type PlanResponse } from '@wayfinder/shared';
-import { isNotNull, or } from 'drizzle-orm';
+import { eq, isNotNull, or } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
@@ -305,6 +305,71 @@ describe('driving a saved trip', () => {
     expect((await update('completed').expect(200)).body.status).toBe('completed');
     await update('active').expect(409);
     await update('draft').expect(400);
+  });
+
+  it('ends the trip in progress when the same user starts another one', async () => {
+    const { agent } = await setUp(null);
+    const someoneElse = await saveTrip();
+    await someoneElse.update('active').expect(200);
+    const userId = (await agent.post('/api/v1/sessions').expect(200)).body.userId;
+    const rows = await db
+      .insert(trips)
+      .values([1, 2].map(() => ({ userId, status: 'confirmed' as const })))
+      .returning();
+    const [first, second] = rows.map((trip) => `/api/v1/trips/${trip.id}`);
+    const status = async (url: string) => (await agent.get(url).expect(200)).body.status;
+
+    await agent.patch(first!).send({ status: 'active' }).expect(200);
+    await agent.patch(second!).send({ status: 'active' }).expect(200);
+    expect([await status(first!), await status(second!)]).toEqual(['cancelled', 'active']);
+    expect((await someoneElse.agent.get(someoneElse.url)).body.status).toBe('active');
+
+    // A trip that cannot start leaves the one in progress alone.
+    await agent.patch(first!).send({ status: 'active' }).expect(409);
+    expect(await status(second!)).toBe('active');
+  });
+
+  it('keeps one trip in progress when several are started at the same moment', async () => {
+    const { agent } = await setUp(null);
+    const userId = (await agent.post('/api/v1/sessions').expect(200)).body.userId;
+    const rows = await db
+      .insert(trips)
+      .values([1, 2, 3, 4].map(() => ({ userId, status: 'confirmed' as const })))
+      .returning();
+    await Promise.all(
+      rows.map(({ id }) =>
+        agent.patch(`/api/v1/trips/${id}`).send({ status: 'active' }).expect(200),
+      ),
+    );
+    const { body } = await agent.get('/api/v1/trips').expect(200);
+    const active = body.trips.filter((trip: { status: string }) => trip.status === 'active');
+    expect(active).toHaveLength(1);
+  });
+
+  it('forgets the places of a trip that another one replaced', async () => {
+    const { agent, update } = await saveTrip();
+    await update('active').expect(200);
+    const userId = (await agent.post('/api/v1/sessions').expect(200)).body.userId;
+    const [next] = await db.insert(trips).values({ userId, status: 'confirmed' }).returning();
+    expect(await storedPlaces()).toHaveLength(2);
+    await agent.patch(`/api/v1/trips/${next!.id}`).send({ status: 'active' }).expect(200);
+    expect(await storedPlaces()).toHaveLength(0);
+  });
+
+  it('ends a trip that was left in progress for more than a day', async () => {
+    const recent = await saveTrip();
+    await recent.update('active').expect(200);
+    const abandoned = await saveTrip();
+    await abandoned.update('active').expect(200);
+    await db
+      .update(trips)
+      .set({ updatedAt: new Date(Date.now() - DAY_MS - 1000) })
+      .where(eq(trips.id, abandoned.url.split('/').at(-1)!));
+
+    await tripModel.endAbandoned();
+
+    expect((await abandoned.agent.get(abandoned.url)).body.status).toBe('cancelled');
+    expect((await recent.agent.get(recent.url)).body.status).toBe('active');
   });
 
   it('is closed to other users', async () => {

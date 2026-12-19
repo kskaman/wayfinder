@@ -345,7 +345,8 @@ PATCH /api/v1/trips/aca052b2-1995-4003-b7a5-58774a0a3083
 | `completed` | `active` |
 | `cancelled` | `confirmed`, `active` |
 
-Completing or cancelling a trip also deletes its exact places. Any other change is refused:
+Starting a trip cancels any other trip the user had in progress, and a trip left in progress for a day
+is cancelled too. Completing or cancelling a trip also deletes its exact places. Any other change is refused:
 
 ```json
 {

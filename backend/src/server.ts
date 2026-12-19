@@ -1,8 +1,9 @@
 import { TOOLS } from './agent/tools.js';
 import { createApp } from './app.js';
-import { HOUR_MS } from './config/constants.js';
+import { DAY_MS, HOUR_MS } from './config/constants.js';
 import { env } from './config/env.js';
 import { pool } from './db/client.js';
+import { sessionModel } from './models/session.model.js';
 import { tripModel } from './models/trip.model.js';
 import { createAiProvider } from './providers/ai/index.js';
 import { createMapsProvider } from './providers/maps/index.js';
@@ -22,12 +23,23 @@ ai?.warmUp?.(TOOLS).catch((err: unknown) => {
   logger.warn({ err }, 'Could not warm up the AI, so the first plan may be slow');
 });
 
-const forgetExpiredPlaces = () =>
+const cleanUpTrips = () => {
   tripModel.forgetPlaces('expired').catch((err: unknown) => {
     logger.error({ err }, 'Could not remove expired places');
   });
-void forgetExpiredPlaces();
-setInterval(() => void forgetExpiredPlaces(), HOUR_MS).unref();
+  tripModel.endAbandoned().catch((err: unknown) => {
+    logger.error({ err }, 'Could not end abandoned trips');
+  });
+};
+cleanUpTrips();
+setInterval(cleanUpTrips, HOUR_MS).unref();
+
+const deleteExpiredUsers = () =>
+  sessionModel.deleteExpiredUsers().catch((err: unknown) => {
+    logger.error({ err }, 'Could not remove expired users');
+  });
+void deleteExpiredUsers();
+setInterval(() => void deleteExpiredUsers(), DAY_MS).unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => server.close(() => void pool.end()));

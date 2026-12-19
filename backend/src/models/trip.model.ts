@@ -1,11 +1,21 @@
 import type { TripStatus } from '@wayfinder/shared';
-import { and, asc, desc, eq, gte, inArray, lt, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, ne, type SQL } from 'drizzle-orm';
+import { DAY_MS } from '../config/constants.js';
 import { db } from '../db/client.js';
-import { trips, tripStops } from '../db/schema.js';
+import { trips, tripStops, users } from '../db/schema.js';
 
 type NewStop = Omit<typeof tripStops.$inferInsert, 'tripId'>;
 type NewPlan = Pick<typeof trips.$inferInsert, 'arriveBy' | 'arriveByStrength'> & {
   planId: string;
+};
+
+/** Everything that came from the maps provider. The user's own labels stay. */
+const NO_PLACE = {
+  placeId: null,
+  placeSource: null,
+  lat: null,
+  lng: null,
+  coordinatesExpireAt: null,
 };
 
 async function findOne(where: SQL | undefined) {
@@ -58,11 +68,44 @@ export const tripModel = {
     return updated.length > 0;
   },
 
-  /** Removes everything that came from the maps provider. The user's own labels stay. */
+  /**
+   * Starts a trip and ends any other that this user had in progress, because nobody drives two
+   * trips at once. Does nothing unless the status is one of `from` at that moment.
+   */
+  async start(userId: string, tripId: string, from: TripStatus[]) {
+    return db.transaction(async (tx) => {
+      // Trips started at the same moment take turns, so only the last one stays in progress.
+      await tx.select().from(users).where(eq(users.id, userId)).for('update');
+      const [started] = await tx
+        .update(trips)
+        .set({ status: 'active' })
+        .where(and(eq(trips.id, tripId), eq(trips.userId, userId), inArray(trips.status, from)))
+        .returning({ id: trips.id });
+      if (!started) return false;
+
+      const ended = await tx
+        .update(trips)
+        .set({ status: 'cancelled' })
+        .where(and(eq(trips.userId, userId), eq(trips.status, 'active'), ne(trips.id, tripId)))
+        .returning({ id: trips.id });
+      const endedIds = ended.map((trip) => trip.id);
+      await tx.update(tripStops).set(NO_PLACE).where(inArray(tripStops.tripId, endedIds));
+      return true;
+    });
+  },
+
+  /** Ends trips in progress that nothing happened to for a day. Their places are gone by then. */
+  async endAbandoned() {
+    await db
+      .update(trips)
+      .set({ status: 'cancelled' })
+      .where(and(eq(trips.status, 'active'), lt(trips.updatedAt, new Date(Date.now() - DAY_MS))));
+  },
+
   async forgetPlaces(which: { tripId: string } | 'expired') {
     await db
       .update(tripStops)
-      .set({ placeId: null, placeSource: null, lat: null, lng: null, coordinatesExpireAt: null })
+      .set(NO_PLACE)
       .where(
         which === 'expired'
           ? lt(tripStops.coordinatesExpireAt, new Date())

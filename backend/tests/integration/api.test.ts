@@ -6,6 +6,7 @@ import { createApp } from '../../src/app.js';
 import { MAPS_RATE_LIMIT } from '../../src/config/constants.js';
 import { db, pool } from '../../src/db/client.js';
 import { sessions, trips, tripStops, users } from '../../src/db/schema.js';
+import { sessionModel } from '../../src/models/session.model.js';
 import type { MapsProvider } from '../../src/providers/maps/index.js';
 import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
 
@@ -69,6 +70,24 @@ describe('sessions', () => {
       .where(eq(sessions.userId, userId));
     const { body } = await agent.get('/api/v1/trips').expect(401);
     expect(body.error.code).toBe('UNAUTHENTICATED');
+  });
+
+  it('deletes everything of a user whose session expired, and nothing of anyone else', async () => {
+    const expired = await signIn();
+    const active = await signIn();
+    await addTrip(expired.userId, 'old trip');
+    const keptTripId = await addTrip(active.userId, 'kept trip');
+    await db
+      .update(sessions)
+      .set({ expiresAt: new Date(0) })
+      .where(eq(sessions.userId, expired.userId));
+
+    await sessionModel.deleteExpiredUsers();
+
+    expect((await db.select().from(users)).map((user) => user.id)).toEqual([active.userId]);
+    expect(await db.select().from(sessions)).toHaveLength(1);
+    expect((await db.select().from(trips)).map((trip) => trip.id)).toEqual([keptTripId]);
+    expect(await db.select().from(tripStops)).toHaveLength(2);
   });
 
   it('blocks places and trips without a session', async () => {

@@ -155,4 +155,16 @@ export const SYSTEM_CASES: SystemCase[] = [
     expected: 'The log gets the error code, without the label, the coordinates or any ID',
     test: 'what is logged about an error leaves out the values of a query that the database refused',
   },
+  {
+    topic: 'Privacy',
+    situation: "A user's 30-day session ends",
+    expected: 'The user, their session and their trips are deleted, and other users keep theirs',
+    test: 'sessions deletes everything of a user whose session expired, and nothing of anyone else',
+  },
+  {
+    topic: 'Repeated request',
+    situation: 'A user starts several trips at the same moment',
+    expected: 'One stays in progress, and the others end',
+    test: 'driving a saved trip keeps one trip in progress when several are started at the same moment',
+  },
 ];

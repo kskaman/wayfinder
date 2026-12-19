@@ -74,9 +74,9 @@ erDiagram
 
 | Table | Purpose |
 | --- | --- |
-| `users` | An anonymous ID. No personal details |
+| `users` | An anonymous ID. No personal details. Deleted, with everything linked to it, when the session ends |
 | `sessions` | A hash of the cookie's token. The token itself is never stored |
-| `trips` | One saved trip. Status goes from `confirmed` to `active` to `completed`, and can become `cancelled` before that. Plans that are not saved stay in memory |
+| `trips` | One saved trip. Status goes from `confirmed` to `active` to `completed`, and can become `cancelled` before that. A user has one `active` trip at most: starting another cancels it, and so does a day without any change. Plans that are not saved stay in memory |
 | `trip_stops` | Stops in travel order. The start is position 0 and has no location |
 | `preferences` | Ready for saved preferences, but nothing uses it yet. See [the design](remaining-capabilities.md#d-preferences-and-memory) |
 | `evaluation_events` | One row for each AI call and each tool call. Not linked to a user on purpose. `trace_id` groups the steps of one message, and is the `requestId` of an error response |
