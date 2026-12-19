@@ -11,6 +11,8 @@ import type { AiTool } from '../providers/ai/index.js';
  */
 
 const query = z.string().trim().min(2).max(100);
+/** What both lookups have in common. */
+export const lookupInput = z.object({ query });
 const ref = z.string().regex(/^p\d+$/);
 const label = z.string().trim().min(1).max(60);
 const strength = z.enum(['must', 'prefer']);

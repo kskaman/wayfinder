@@ -1,4 +1,4 @@
-import type { Coordinates, Place } from '@wayfinder/shared';
+import type { Coordinates, Place, PlanProgress } from '@wayfinder/shared';
 import type { z } from 'zod';
 import {
   AI_PRICES,
@@ -25,6 +25,7 @@ import {
   askUserInput,
   geocodePlaceInput,
   isToolName,
+  lookupInput,
   searchNearbyInput,
   TOOLS,
   tripProposalInput,
@@ -41,6 +42,8 @@ export type AgentTurn = {
   /** What the user's clock shows, such as "Friday 16:51". */
   localTime: string;
   record: (event: Omit<EvaluationEvent, 'traceId'>) => void;
+  /** Called when a step starts, so the user can see what is happening. */
+  onProgress?: (progress: PlanProgress) => void;
 };
 
 type TurnState = AgentTurn & {
@@ -78,6 +81,7 @@ export class TripAgent {
     let failedRounds = 0;
 
     for (let round = 0; round < MAX_AI_ROUNDS; round++) {
+      turn.onProgress?.({ step: round === 0 ? 'understanding' : 'choosing' });
       const { raw, toolCalls } = await this.askModel(messages, state);
       messages.push({ role: 'assistant', raw });
       if (toolCalls.length === 0) {
@@ -139,6 +143,14 @@ export class TripAgent {
   }
 
   private async runTools(calls: AiToolCall[], state: TurnState): Promise<ToolOutcome[]> {
+    const queries = calls
+      .filter(({ name }) => name === 'geocode_place' || name === 'search_nearby_places')
+      .flatMap(({ input }) => lookupInput.safeParse(input).data?.query ?? [])
+      .slice(0, state.lookupsLeft);
+    if (queries.length) {
+      state.onProgress?.({ step: 'looking_up', queries: [...new Set(queries)] });
+    }
+
     // Named places first, because "on the way" needs to know where the trip ends.
     const isFirst = (call: AiToolCall) => call.name === 'geocode_place';
     const run = (call: AiToolCall) => this.runTool(call, state);

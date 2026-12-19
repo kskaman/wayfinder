@@ -8,6 +8,7 @@ import type {
   Place,
   PlanCheck,
   PlanOption,
+  PlanProgress,
   PlanRequestBody,
   PlanResponse,
   SaveTripRequest,
@@ -54,7 +55,12 @@ export class PlanService {
     this.storeEvents = storeEvents ?? evaluationEventModel.addMany;
   }
 
-  async plan(userId: string, body: PlanRequestBody, traceId: string): Promise<PlanResponse> {
+  async plan(
+    userId: string,
+    body: PlanRequestBody,
+    traceId: string,
+    onProgress: (progress: PlanProgress) => void = () => {},
+  ): Promise<PlanResponse> {
     if (!this.agent) {
       throw new AppError(
         'AI_UNAVAILABLE',
@@ -71,10 +77,12 @@ export class PlanService {
         message,
         localTime: describeLocalTime(now, body.timeZone),
         record: (event) => events.push({ ...event, traceId }),
+        onProgress,
       });
       if (decision.type === 'ask') {
         return this.ask(conversation, message, decision.question, decision.options);
       }
+      onProgress({ step: 'comparing_routes' });
       return await this.solve(conversation, message, decision.proposal, now, body.timeZone);
     } finally {
       // Measurements must never be the reason that a plan fails.

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { coordinatesSchema, dataSourceSchema } from './common.js';
+import { apiErrorSchema, coordinatesSchema, dataSourceSchema } from './common.js';
 import { MAX_STOPS, routeSchema } from './directions.js';
 import { placeSchema } from './places.js';
 import { saveTripRequestSchema } from './trips.js';
@@ -139,3 +139,23 @@ export const planResponseSchema = z.discriminatedUnion('outcome', [
   }),
 ]);
 export type PlanResponse = z.infer<typeof planResponseSchema>;
+
+/** What the server is doing at this moment, reported when it starts and never guessed. */
+export const planProgressSchema = z.discriminatedUnion('step', [
+  z.object({ step: z.literal('understanding') }),
+  /** The search words are the model's, so they are shown as plain text. */
+  z.object({ step: z.literal('looking_up'), queries: z.array(z.string()).min(1) }),
+  z.object({ step: z.literal('choosing') }),
+  z.object({ step: z.literal('comparing_routes') }),
+]);
+export type PlanProgress = z.infer<typeof planProgressSchema>;
+
+/** With this in `Accept`, planning answers with one `PlanEvent` per line while it works. */
+export const PLAN_EVENTS_TYPE = 'application/x-ndjson';
+export const planEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('progress'), progress: planProgressSchema }),
+  z.object({ type: z.literal('done'), response: planResponseSchema }),
+  /** The status code was already sent by then, so a failure has to be a line too. */
+  apiErrorSchema.extend({ type: z.literal('error') }),
+]);
+export type PlanEvent = z.infer<typeof planEventSchema>;

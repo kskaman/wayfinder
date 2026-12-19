@@ -271,6 +271,23 @@ and arrives 21 minutes late:
 }
 ```
 
+### Seeing each step
+
+Planning takes a few seconds. With `Accept: application/x-ndjson` the answer is one JSON value per line,
+sent while the server works. The web page uses this to say what is happening.
+
+```json
+{ "type": "progress", "progress": { "step": "understanding" } }
+{ "type": "progress", "progress": { "step": "looking_up", "queries": ["Avalon Mall", "gas station"] } }
+{ "type": "progress", "progress": { "step": "choosing" } }
+{ "type": "progress", "progress": { "step": "comparing_routes" } }
+{ "type": "done", "response": { "outcome": "planned", "…": "…" } }
+```
+
+If planning fails after the first step, the status code is already `200`. The last line is then
+`{ "type": "error", … }` with the usual `error` and `requestId`. A request that fails before the first
+step gets its ordinary status code.
+
 ### A change while driving
 
 The same endpoint, with the trip and the stops already visited. Only the stops ahead can change, and the

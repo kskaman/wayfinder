@@ -99,7 +99,7 @@ test('keeps the request when the AI never answers, and plans by hand without loc
 
   const request = 'Take me to the mall and stop for gas';
   await say(page, 'Where are you going?', request);
-  await expect(page.getByText('This can take up to 10 seconds.')).toBeVisible();
+  await expect(page.getByText('Understanding your request…')).toBeVisible();
   await expect(page.getByText(/took too long/)).toBeVisible({ timeout: 12_000 });
   await expect(page.getByLabel('Where are you going?')).toHaveValue(request);
 

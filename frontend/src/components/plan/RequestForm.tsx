@@ -1,4 +1,6 @@
+import type { PlanProgress } from '@wayfinder/shared';
 import { useId } from 'react';
+import { describeProgress } from '../../utils/plan-text';
 import { Button } from '../ui/Button';
 
 type RequestFormProps = {
@@ -8,6 +10,8 @@ type RequestFormProps = {
   text: string;
   onTextChange: (text: string) => void;
   isPending: boolean;
+  /** What is being done while the request is pending. */
+  progress: PlanProgress;
   /** Why the request cannot be sent yet. */
   blockedReason?: string;
   onSubmit: () => void;
@@ -15,7 +19,7 @@ type RequestFormProps = {
 
 export function RequestForm(props: RequestFormProps) {
   const { label, placeholder, submitLabel, text, onTextChange } = props;
-  const { isPending, blockedReason, onSubmit } = props;
+  const { isPending, progress, blockedReason, onSubmit } = props;
   const inputId = useId();
   const canSubmit = text.trim().length >= 2 && !isPending && !blockedReason;
 
@@ -49,7 +53,7 @@ export function RequestForm(props: RequestFormProps) {
           {isPending ? 'Planning…' : submitLabel}
         </Button>
         <p role="status" className="text-sm text-muted">
-          {isPending ? 'This can take up to 10 seconds.' : blockedReason}
+          {isPending ? describeProgress(progress) : blockedReason}
         </p>
       </div>
     </form>

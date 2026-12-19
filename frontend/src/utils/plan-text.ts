@@ -1,9 +1,25 @@
-import type { Itinerary, PlanCheck, PlanResponse, Route } from '@wayfinder/shared';
+import type { Itinerary, PlanCheck, PlanProgress, PlanResponse, Route } from '@wayfinder/shared';
 import { formatDuration } from './format';
 
-/** All wording about a plan is written here from checked facts. None of it comes from the AI. */
+/**
+ * All wording about a plan is written here from checked facts. Only the search words in the
+ * progress line come from the AI, so they are quoted.
+ */
 
 const joinNames = (names: string[]) => new Intl.ListFormat('en').format(names);
+
+export function describeProgress(progress: PlanProgress): string {
+  switch (progress.step) {
+    case 'understanding':
+      return 'Understanding your request…';
+    case 'looking_up':
+      return `Looking up ${joinNames(progress.queries.map((query) => `“${query}”`))}…`;
+    case 'choosing':
+      return 'Choosing the places…';
+    case 'comparing_routes':
+      return 'Comparing routes and traffic…';
+  }
+}
 
 type BrokenLimit = PlanCheck & { constraint: Exclude<PlanCheck['constraint'], 'visit'> };
 

@@ -1,4 +1,4 @@
-import type { ApiError } from '@wayfinder/shared';
+import { PLAN_EVENTS_TYPE, type ApiError, type PlanEvent } from '@wayfinder/shared';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { AppError } from '../utils/app-error.js';
 
@@ -23,8 +23,6 @@ function toAppError(error: unknown) {
 }
 
 export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
-  if (res.headersSent) return next(error);
-
   const { status, code, message, options } = toAppError(error);
   if (status >= 500) req.log.error({ err: error }, 'Request failed');
 
@@ -32,5 +30,11 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
     error: { code, message, ...(options.details && { details: options.details }) },
     requestId: String(req.id),
   };
-  res.status(status).json(body);
+  if (!res.headersSent) {
+    res.status(status).json(body);
+  } else if (res.get('Content-Type')?.startsWith(PLAN_EVENTS_TYPE)) {
+    res.end(`${JSON.stringify({ type: 'error', ...body } satisfies PlanEvent)}\n`);
+  } else {
+    next(error);
+  }
 };

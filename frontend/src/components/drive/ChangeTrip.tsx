@@ -30,7 +30,7 @@ export function ChangeTrip(props: ChangeTripProps) {
   const { position, drive, isSaving, saveError, onAccept, onClose } = props;
   const [text, setText] = useState('');
   const [selected, setSelected] = useState(0);
-  const { response, request } = usePlanner(drive);
+  const { response, request, progress } = usePlanner(drive);
 
   const trip = response && response.outcome !== 'question' ? response : undefined;
   const option = trip?.options[selected];
@@ -95,6 +95,7 @@ export function ChangeTrip(props: ChangeTripProps) {
         text={text}
         onTextChange={setText}
         isPending={request.isPending}
+        progress={progress}
         onSubmit={() => send({ message: text.trim() })}
       />
       {!response && <p className="text-sm text-muted">Please stop somewhere safe before typing.</p>}

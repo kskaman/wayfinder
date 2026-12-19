@@ -70,6 +70,10 @@ const planned: PlanResponse = {
   runnerUp: null,
 };
 
+/** What the API sends when it only has the result left to report. */
+const inLines = (response: PlanResponse) =>
+  new Response(`${JSON.stringify({ type: 'done', response })}\n`);
+
 /** Replies to each POST in turn, and records what the page sent. */
 const sent: { path: string; body: Record<string, unknown> }[] = [];
 let replies: Response[] = [];
@@ -79,7 +83,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method !== 'POST') return Response.json({});
     sent.push({ path: url.replace('/api/v1', ''), body: JSON.parse(String(init.body)) });
-    return replies.shift()!;
+    const reply = replies.shift()!;
+    const isPlan = url.endsWith('/plans') && reply.headers.get('content-type')?.includes('/json');
+    return isPlan && reply.ok ? inLines(await reply.json()) : reply;
   });
   vi.stubGlobal('navigator', {
     ...navigator,
@@ -166,6 +172,44 @@ it('shows no choice when there is only one route', async () => {
   await ask('Take me to the mall', Response.json(planned));
   await screen.findByText(/^Arrive /);
   expect(screen.queryByText('Choose a route')).toBeNull();
+});
+
+it('shows each step while the server works on it', async () => {
+  let server!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => void (server = controller),
+  });
+  const write = (text: string) => server.enqueue(new TextEncoder().encode(text));
+  const progress = (step: object) => `${JSON.stringify({ type: 'progress', progress: step })}\n`;
+  await ask('Take me to the mall, stop for gas', new Response(body));
+  expect(await screen.findByText('Understanding your request…')).toBeTruthy();
+
+  // The network may cut the text anywhere.
+  const lookingUp = progress({ step: 'looking_up', queries: ['Avalon Mall', 'gas station'] });
+  write(lookingUp.slice(0, 30));
+  write(lookingUp.slice(30));
+  expect(await screen.findByText('Looking up “Avalon Mall” and “gas station”…')).toBeTruthy();
+  write(progress({ step: 'choosing' }) + progress({ step: 'comparing_routes' }));
+  expect(await screen.findByText('Comparing routes and traffic…')).toBeTruthy();
+  write(`${JSON.stringify({ type: 'done', response: planned })}\n`);
+  expect(await screen.findByText(/^Arrive /)).toBeTruthy();
+  expect(screen.queryByText('Comparing routes and traffic…')).toBeNull();
+});
+
+it.each([
+  [
+    'a failure after the first step',
+    `${JSON.stringify({ type: 'error', error: { code: 'AI_UNAVAILABLE', message: 'The assistant took too long.' }, requestId: 'test' })}\n`,
+    /took too long/,
+  ],
+  ['a lost connection', '', /Cannot reach the server/],
+])('keeps the text after %s', async (_, lastLine, message) => {
+  const first = `${JSON.stringify({ type: 'progress', progress: { step: 'understanding' } })}\n`;
+  await ask('Take me to the mall', new Response(first + lastLine));
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.getByLabelText<HTMLTextAreaElement>('Where are you going?').value).toBe(
+    'Take me to the mall',
+  );
 });
 
 it('answers a question with the ID of a place, never its name', async () => {

@@ -1,4 +1,10 @@
-import { planResponseSchema, tripDetailSchema, type PlanResponse } from '@wayfinder/shared';
+import {
+  PLAN_EVENTS_TYPE,
+  planEventSchema,
+  planResponseSchema,
+  tripDetailSchema,
+  type PlanResponse,
+} from '@wayfinder/shared';
 import { eq, isNotNull, or } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -148,6 +154,55 @@ describe('planning by text', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('reporting each step', () => {
+  async function steps(script: ConstructorParameters<typeof ScriptedAi>[0]) {
+    const { send } = await setUp(script);
+    const response = await send('Take me to the mall, and stop for gas')
+      .set('Accept', PLAN_EVENTS_TYPE)
+      .buffer(true)
+      .parse((res, done) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (part: string) => (text += part));
+        res.on('end', () => done(null, text));
+      });
+    const lines = String(response.body).trim().split('\n');
+    return lines.map((line) => planEventSchema.parse(JSON.parse(line)));
+  }
+
+  it('says what it is doing while it plans, and then sends the plan', async () => {
+    const events = await steps([
+      [geocode('the mall'), search('gas'), ['send_email', { query: 'secret' }]],
+      [propose('p1', { stops: [stop('gas', ['p3'])] })],
+    ]);
+    expect(events.slice(0, -1).map((event) => event.type === 'progress' && event.progress)).toEqual(
+      [
+        { step: 'understanding' },
+        { step: 'looking_up', queries: ['the mall', 'gas'] },
+        { step: 'choosing' },
+        { step: 'comparing_routes' },
+      ],
+    );
+    expect(events.at(-1)).toMatchObject({ type: 'done', response: { outcome: 'planned' } });
+  });
+
+  it('reports a failure in the last line, without the reason', async () => {
+    const events = await steps([[geocode('the mall')], new Error('invalid x-api-key')]);
+    expect(events.at(-1)).toMatchObject({
+      type: 'error',
+      error: { code: 'AI_UNAVAILABLE' },
+      requestId: expect.any(String),
+    });
+    expect(JSON.stringify(events)).not.toContain('x-api-key');
+  });
+
+  it('still answers with a status code when it fails before the first step', async () => {
+    const { send } = await setUp(null);
+    const { body } = await send('Take me to the mall').set('Accept', PLAN_EVENTS_TYPE).expect(503);
+    expect(body.error.code).toBe('AI_UNAVAILABLE');
   });
 });
 

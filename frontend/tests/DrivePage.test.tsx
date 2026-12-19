@@ -108,7 +108,9 @@ beforeEach(() => {
       };
       return Response.json({ source: 'simulated', route });
     }
-    if (path === '/plans') return Response.json(changedPlan);
+    if (path === '/plans') {
+      return new Response(`${JSON.stringify({ type: 'done', response: changedPlan })}\n`);
+    }
     const isProgress = path.endsWith('/progress');
     if (isProgress && progressFails) {
       const message = 'Something went wrong.';

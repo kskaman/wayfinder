@@ -38,7 +38,7 @@ export function PlanPage() {
   const [text, setText] = useState('');
   const [choosingByHand, setChoosingByHand] = useState(false);
   const [selected, setSelected] = useState(0);
-  const { response, request, reset } = usePlanner();
+  const { response, request, progress, reset } = usePlanner();
 
   const located = geolocation.state;
   const start = useMemo((): Start | undefined => {
@@ -161,6 +161,7 @@ export function PlanPage() {
           text={text}
           onTextChange={setText}
           isPending={request.isPending}
+          progress={progress}
           blockedReason={start ? undefined : 'Choose a start first.'}
           onSubmit={() => send({ message: text.trim() })}
         />
