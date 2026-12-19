@@ -12,7 +12,7 @@ type DriveLayoutProps = {
   children: ReactNode;
 };
 
-export function DriveLayout({ stops, children, ...map }: DriveLayoutProps) {
+export function DriveLayout({ stops, route, vehicle, driven, children }: DriveLayoutProps) {
   const points = useMemo(
     () =>
       stops.map(({ number, label, location }, i): MapPoint => ({
@@ -24,5 +24,6 @@ export function DriveLayout({ stops, children, ...map }: DriveLayoutProps) {
       })),
     [stops],
   );
-  return <MapLayout map={{ points, ...map }}>{children}</MapLayout>;
+  const map = useMemo(() => ({ points, route, vehicle, driven }), [points, route, vehicle, driven]);
+  return <MapLayout map={map}>{children}</MapLayout>;
 }

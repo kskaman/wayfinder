@@ -9,20 +9,27 @@ import { Notice } from '../ui/Notice';
 type SaveTripProps = {
   request: SaveTripRequest;
   start?: Start;
-  /** Given when the user picked other roads than the best ones. They are not saved with the trip. */
-  chosen?: PlanOption;
+  /** The route on screen. It is not saved with the trip. */
+  planned: PlanOption;
+  /** True when the user picked other roads than the best ones. */
+  keepToRoute: boolean;
   disabled: boolean;
 };
 
 /** Handed to the drive page. It stays with that page when it is reloaded. */
-export type DriveLinkState = { start?: Start; chosen?: PlanOption };
+export type DriveLinkState = {
+  start?: Start;
+  planned?: PlanOption;
+  keepToRoute?: boolean;
+};
 
 /** Stays in view below a long plan. */
 const BAR = 'sticky bottom-0 -mx-1 space-y-3 bg-panel px-1 py-3';
 
 /** Nothing is stored until one of these is pressed. Starting a trip saves it first. */
-export function SaveTrip({ request, start, chosen, disabled }: SaveTripProps) {
-  const state: DriveLinkState = { start, chosen };
+export function SaveTrip(props: SaveTripProps) {
+  const { request, start, planned, keepToRoute, disabled } = props;
+  const state: DriveLinkState = { start, planned, keepToRoute };
   const save = useSaveTrip();
   const navigate = useNavigate();
 

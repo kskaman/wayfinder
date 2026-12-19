@@ -15,14 +15,15 @@ type DriveSetupProps = {
   stops: DriveStop[];
   /** The first stop that is not done yet. */
   nextNumber: number;
-  chosenRoute?: Route;
+  /** The route shown with the plan. */
+  plannedRoute?: Route;
   plannedStart?: Start;
   onDrive: () => void;
   onSimulate: (start: Start) => void;
 };
 
 export function DriveSetup(props: DriveSetupProps) {
-  const { trip, stops, nextNumber, chosenRoute, plannedStart, onDrive, onSimulate } = props;
+  const { trip, stops, nextNumber, plannedRoute, plannedStart, onDrive, onSimulate } = props;
   const updateTrip = useUpdateTrip();
   const geolocation = useGeolocation();
   const [chosen, setChosen] = useState<Start | undefined>(plannedStart);
@@ -37,7 +38,7 @@ export function DriveSetup(props: DriveSetupProps) {
   );
 
   return (
-    <DriveLayout stops={stops} route={chosenRoute}>
+    <DriveLayout stops={stops} route={plannedRoute}>
       <h1 className="text-3xl font-semibold">Drive this trip</h1>
       <StopList stops={stops} nextNumber={nextNumber} />
 

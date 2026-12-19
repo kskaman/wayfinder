@@ -417,7 +417,7 @@ it('starts on the roads picked with the plan, but not after the trip was changed
   const [chosen] = (changedPlan as Extract<PlanResponse, { outcome: 'planned' }>).options;
   addStop('pharmacy');
   trip.stops[2]!.placeId = 'mall';
-  open({ chosen });
+  open({ planned: chosen, keepToRoute: true });
   await press('Start driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);
@@ -429,7 +429,7 @@ it('starts on the roads picked with the plan, but not after the trip was changed
 
   sent = [];
   trip.stops[1]!.placeId = 'another pharmacy';
-  open({ chosen });
+  open({ planned: chosen, keepToRoute: true });
   await press('Continue driving');
   await screen.findByText('Finding your position…');
   await moveTo(start);

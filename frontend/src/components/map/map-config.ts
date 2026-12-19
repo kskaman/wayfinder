@@ -24,6 +24,8 @@ export type MapContent = {
 /** St. John's, Newfoundland: shown until a place is chosen. */
 export const DEFAULT_CENTER: Coordinates = { lat: 47.5615, lng: -52.7126 };
 export const FOLLOW_ZOOM = 15;
+/** For moving the view to a new route or to the car, so the map glides instead of jumping. */
+export const GLIDE_MS = 700;
 /** After the driver moves the map by hand, it stays put for a while. */
 export const FOLLOW_PAUSE_MS = 10_000;
 /** A shorter move says more about GPS than about where the car is heading. */

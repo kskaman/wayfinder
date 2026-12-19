@@ -33,6 +33,8 @@ and labels above facts 12 px capitals with an icon.
 
 ## Layout
 
+- **One map:** it stays loaded behind every page, and pages only change what it shows. It glides to a new
+  route instead of jumping.
 - **Phone:** the map fills the top 44% of the screen. The sheet overlaps it with 28 px corners and
   scrolls up over it. The handle switches to a larger map.
 - **Wide screen (from 1024 px):** the map fills the window, and the sheet becomes a 420 px panel on

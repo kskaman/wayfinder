@@ -63,6 +63,10 @@ export function PlanPage() {
       .map(({ route }, id) => ({ id, path: route.path }))
       .filter(({ id }) => id !== selected);
   }, [trip, selected]);
+  const map = useMemo(
+    () => ({ points, route: option?.route, otherRoutes, onSelectRoute: setSelected }),
+    [points, option, otherRoutes],
+  );
 
   // The answer is at the top, above the form. The large margin stops the scroll at the very top,
   // where the map can be seen too.
@@ -98,7 +102,7 @@ export function PlanPage() {
   };
 
   return (
-    <MapLayout map={{ points, route: option?.route, otherRoutes, onSelectRoute: setSelected }}>
+    <MapLayout map={map}>
       <h1 className={response ? 'sr-only' : 'text-3xl font-semibold'}>Plan a trip</h1>
 
       {response?.outcome === 'question' && (
@@ -135,7 +139,8 @@ export function PlanPage() {
             key={trip.outcome === 'planned' ? trip.options[0].planId : option.planId}
             disabled={request.isPending}
             start={start}
-            chosen={trip.outcome === 'planned' && selected > 0 ? option : undefined}
+            planned={option}
+            keepToRoute={trip.outcome === 'planned' && selected > 0}
             request={{ conversationId: trip.conversationId, planId: option.planId }}
           />
         </div>

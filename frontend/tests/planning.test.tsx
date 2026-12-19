@@ -165,7 +165,7 @@ it('offers other roads to the same stops, and starts the trip on the one picked'
   await userEvent.click(screen.getByRole('button', { name: 'Start trip now' }));
   await screen.findByText('Drive page');
   expect(sent[1]!.body.planId).toBe(uuid(3));
-  expect(drivePageState).toMatchObject({ chosen: { planId: uuid(3) } });
+  expect(drivePageState).toMatchObject({ planned: { planId: uuid(3) }, keepToRoute: true });
 });
 
 it('shows no choice when there is only one route', async () => {

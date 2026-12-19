@@ -22,15 +22,21 @@ type ActiveDriveProps = {
   nextNumber: number;
   /** Given for a simulated drive, which never changes the saved trip. */
   simulatedStart?: Start;
-  /** The roads picked with the plan. The drive keeps to them until the driver leaves them. */
-  chosenRoute?: Route;
+  /** The route shown with the plan. It stays on the map until the drive has its own. */
+  plannedRoute?: Route;
+  /** True when the driver picked that route. The drive keeps to it until the driver leaves it. */
+  keepToRoute: boolean;
   onStop: () => void;
 };
 
 export function ActiveDrive(props: ActiveDriveProps) {
-  const { trip, simulatedStart, chosenRoute, onStop, ...first } = props;
+  const { trip, simulatedStart, plannedRoute, keepToRoute, onStop, ...first } = props;
   const navigate = useNavigate();
-  const drive = useDrive({ ...first, simulatedStart: simulatedStart?.location, chosenRoute });
+  const drive = useDrive({
+    ...first,
+    simulatedStart: simulatedStart?.location,
+    chosenRoute: keepToRoute ? plannedRoute : undefined,
+  });
   const { session, setPaused } = drive;
   const { mutate: updateTrip, ...update } = useUpdateTrip();
   const changeTrip = useChangeTrip();
@@ -109,7 +115,7 @@ export function ActiveDrive(props: ActiveDriveProps) {
   return (
     <DriveLayout
       stops={route?.stops ?? stops}
-      route={route}
+      route={route ?? plannedRoute}
       vehicle={fix?.location}
       driven={driven}
     >

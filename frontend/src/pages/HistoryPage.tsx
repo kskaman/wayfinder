@@ -1,5 +1,6 @@
 import type { Trip, TripStatus } from '@wayfinder/shared';
 import type { ComponentProps } from 'react';
+import { useShowOnMap } from '../components/map/MapStage';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Chip } from '../components/ui/Chip';
 import { ConfirmButton } from '../components/ui/ConfirmButton';
@@ -18,6 +19,7 @@ const STATUS: Record<TripStatus, { text: string; tone: ComponentProps<typeof Chi
 const describeTrip = (trip: Trip) => trip.stops.map((stop) => stop.label).join(' → ');
 
 export function HistoryPage() {
+  useShowOnMap(null);
   const trips = useTrips();
   const deleteTrip = useDeleteTrip();
   const deleteAll = useDeleteAllTrips();

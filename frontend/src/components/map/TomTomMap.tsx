@@ -21,6 +21,7 @@ import {
   FIT_PADDING_PX,
   FOLLOW_PAUSE_MS,
   FOLLOW_ZOOM,
+  GLIDE_MS,
   MIN_HEADING_M,
   PIN_CLASS,
   PIN_NAME_CLASS,
@@ -144,13 +145,16 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
     const showAll = () => {
       // While driving, the view belongs to the driver.
       if (isFollowing) return;
-      if (points.length === 1) return void map.jumpTo({ center: first.location, zoom: 13 });
+      if (points.length === 1 && !route) {
+        return void map.jumpTo({ center: first.location, zoom: 13 });
+      }
       const bounds = new LngLatBounds();
       const paths = [route, ...(otherRoutes ?? [])].flatMap((shown) => shown?.path ?? []);
       for (const location of [...points.map((point) => point.location), ...paths]) {
         bounds.extend(location);
       }
-      map.fitBounds(bounds, { padding: FIT_PADDING_PX });
+      // In a straight line. The default zooms out and in again, which loads tiles on the way.
+      map.fitBounds(bounds, { padding: FIT_PADDING_PX, linear: true, duration: GLIDE_MS });
     };
     showAll();
     map.on('resize', showAll);
@@ -172,7 +176,6 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
     vehicleRef.current = current;
     const pause = () => (current.pausedUntil = Date.now() + FOLLOW_PAUSE_MS);
     map.on('dragstart', pause);
-    map.setZoom(FOLLOW_ZOOM);
     return () => {
       map.off('dragstart', pause);
       current.marker.remove();
@@ -183,6 +186,10 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
     const current = vehicleRef.current;
     if (!map || !vehicle || !current) return;
     current.marker.setLngLat(vehicle).addTo(map);
+    if (!current.headingFrom) {
+      map.easeTo({ center: vehicle, zoom: FOLLOW_ZOOM, duration: GLIDE_MS });
+      current.pausedUntil = Date.now() + GLIDE_MS;
+    }
     const from = (current.headingFrom ??= vehicle);
     if (new LngLat(from.lng, from.lat).distanceTo(LngLat.convert(vehicle)) >= MIN_HEADING_M) {
       current.marker.setRotation(headingOf(from, vehicle));
