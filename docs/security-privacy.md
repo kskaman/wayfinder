@@ -10,7 +10,7 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 
 | Data | Where it is kept | How long |
 | --- | --- | --- |
-| Location found when the Plan page opens | In the browser, to show it on the map and as the start. Sent to the API only with a plan | Until the page is closed |
+| Location found when the Plan page opens | In the browser, to show it on the map and as the start. Sent to the API only with a plan, or with a place search, to find places nearby | Until the page is closed |
 | Starting location of a plan or change | In the API's memory as part of a conversation. Never in the database | Up to 2 hours, or until restart |
 | Position while driving | In the browser. Sent to the API only to get a route or change the trip | Not kept, except as the start of a change |
 | What the user types, and the places found | Same conversation, in memory | Same |
