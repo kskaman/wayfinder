@@ -1,6 +1,8 @@
 import type { Coordinates } from '@wayfinder/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+type Position = { location: Coordinates; accuracyM: number };
+
 export type GeolocationState =
   | { status: 'idle' }
   | { status: 'locating' }
@@ -14,6 +16,8 @@ export const SECOND_CHANCE_MS = 10_000;
 /** Finds the location once. Nothing is asked until `locate` is called. */
 export function useGeolocation() {
   const [state, setState] = useState<GeolocationState>({ status: 'idle' });
+  /** The last place found. It stays on the map when the user starts from somewhere else. */
+  const [position, setPosition] = useState<Position>();
   const stopRef = useRef<() => void>(undefined);
 
   const stop = useCallback(() => {
@@ -37,12 +41,12 @@ export function useGeolocation() {
     };
     // Watching goes on after a temporary problem. Asking for one position would end there.
     const id = navigator.geolocation.watchPosition(
-      ({ coords }) =>
-        finish({
-          status: 'located',
-          coordinates: { lat: coords.latitude, lng: coords.longitude },
-          accuracyM: coords.accuracy,
-        }),
+      ({ coords }) => {
+        const coordinates = { lat: coords.latitude, lng: coords.longitude };
+        const accuracyM = coords.accuracy;
+        setPosition({ location: coordinates, accuracyM });
+        finish({ status: 'located', coordinates, accuracyM });
+      },
       (error) => {
         const reason = FAILURE_REASONS[error.code as 1 | 2 | 3];
         if (reason === 'denied') return finish({ status: 'failed', reason });
@@ -61,5 +65,5 @@ export function useGeolocation() {
     setState({ status: 'idle' });
   }, [stop]);
 
-  return { state, locate, reset };
+  return { state, position, locate, reset };
 }

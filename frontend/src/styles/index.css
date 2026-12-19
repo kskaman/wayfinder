@@ -19,6 +19,8 @@
   --color-accent-soft: #fdeadd;
   /* Text on the soft orange. */
   --color-accent-text: #b54100;
+  /* Only for the dot that says where you are. */
+  --color-me: #1a6dff;
   --color-good: #2f7d14;
   --color-good-bg: #e6f4df;
   --color-slow: #ea1e1e;
@@ -28,6 +30,25 @@
   --color-danger-bg: #fdeae8;
   --radius-sheet: 1.75rem;
   --shadow-float: 0 1px 2px rgb(30 30 27 / 0.08), 0 8px 24px rgb(30 30 27 / 0.12);
+  --animate-appear: appear 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-breathe: breathe 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  @keyframes appear {
+    from {
+      opacity: 0;
+      scale: 0.3;
+    }
+  }
+  @keyframes breathe {
+    from {
+      opacity: 0.45;
+      scale: 1;
+    }
+    70%,
+    to {
+      opacity: 0;
+      scale: 2.4;
+    }
+  }
 }
 
 @layer base {
@@ -56,8 +77,8 @@
   display: none;
 }
 .map-canvas .maplibregl-ctrl-bottom-right {
-  /* Keeps the map credit above the rounded top of the sheet. */
-  bottom: var(--radius-sheet);
+  /* Keeps the map credit above the rounded top of the sheet, which covers part of the map. */
+  bottom: calc(var(--map-height) - var(--map) + var(--radius-sheet));
 }
 @media (width >= 64rem) {
   .map-canvas .maplibregl-ctrl-top-right {

@@ -2,7 +2,7 @@ import type { Route, SaveTripRequest, TripDetail } from '@wayfinder/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { SIMULATED_SPEED } from '../../driving/position-sources';
-import { pathUntil, type DriveStop } from '../../driving/route-progress';
+import type { DriveStop } from '../../driving/route-progress';
 import { useDrive } from '../../hooks/useDrive';
 import { useChangeTrip, useSaveProgress, useUpdateTrip } from '../../hooks/useTrips';
 import type { Start } from '../location/StartPoint';
@@ -61,9 +61,15 @@ export function ActiveDrive(props: ActiveDriveProps) {
 
   useEffect(() => setPaused(isChanging || isAsking), [setPaused, isChanging, isAsking]);
 
-  const driven = useMemo(
-    () => route && pathUntil(route, progress.alongM),
-    [route, progress.alongM],
+  const car = useMemo(
+    () =>
+      fix && {
+        location: fix.location,
+        route,
+        alongM: progress.alongM,
+        isOnRoute: route !== undefined && phase === 'driving' && progress.offRouteFixes === 0,
+      },
+    [fix, route, phase, progress],
   );
 
   const openChange = () => {
@@ -113,12 +119,7 @@ export function ActiveDrive(props: ActiveDriveProps) {
     );
 
   return (
-    <DriveLayout
-      stops={route?.stops ?? stops}
-      route={route ?? plannedRoute}
-      vehicle={fix?.location}
-      driven={driven}
-    >
+    <DriveLayout stops={route?.stops ?? stops} route={route ?? plannedRoute} car={car}>
       {isSimulated && (
         <Notice>
           <strong>Simulated drive</strong>, {SIMULATED_SPEED} times normal speed. Not your real

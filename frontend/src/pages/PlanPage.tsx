@@ -34,7 +34,7 @@ const FORM_TEXT = {
 
 export function PlanPage() {
   const geolocation = useGeolocation();
-  const { locate } = geolocation;
+  const { locate, position } = geolocation;
   const [startPlace, setStartPlace] = useState<{ place: Place; source: DataSource }>();
   const [text, setText] = useState('');
   const [choosingByHand, setChoosingByHand] = useState(false);
@@ -51,7 +51,7 @@ export function PlanPage() {
       return { title: place.name, location: place.location, place, source };
     }
     if (located.status !== 'located') return undefined;
-    return { title: 'Your location', location: located.coordinates };
+    return { title: 'Your location', location: located.coordinates, accuracyM: located.accuracyM };
   }, [startPlace, located]);
 
   const trip = response && response.outcome !== 'question' ? response : undefined;
@@ -60,19 +60,19 @@ export function PlanPage() {
   const otherRoutes = useMemo(() => {
     if (trip?.outcome !== 'planned') return undefined;
     return trip.options
-      .map(({ route }, id) => ({ id, path: route.path }))
+      .map(({ route }, id) => ({ id, path: route.path, durationS: route.durationS }))
       .filter(({ id }) => id !== selected);
   }, [trip, selected]);
   const map = useMemo(
-    () => ({ points, route: option?.route, otherRoutes, onSelectRoute: setSelected }),
-    [points, option, otherRoutes],
+    () => ({ points, me: position, route: option?.route, otherRoutes, onSelectRoute: setSelected }),
+    [points, position, option, otherRoutes],
   );
 
   // The answer is at the top, above the form. The large margin stops the scroll at the very top,
   // where the map can be seen too.
   const answerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (response) answerRef.current?.scrollIntoView({ block: 'start' });
+    if (response) answerRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [response]);
 
   const { error } = request;
@@ -204,7 +204,8 @@ export function PlanPage() {
 
 function listPoints(start?: Start, option?: PlanOption): MapPoint[] {
   const points: MapPoint[] = [];
-  if (start) {
+  // The user's own location has its own mark.
+  if (start?.place) {
     points.push({ id: 'start', kind: 'start', title: start.title, location: start.location });
   }
   const stops = option?.itinerary.stops ?? [];

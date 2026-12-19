@@ -32,13 +32,17 @@ export function DriveSetup(props: DriveSetupProps) {
     () =>
       chosen ??
       (located.status === 'located'
-        ? { title: 'Your location', location: located.coordinates }
+        ? {
+            title: 'Your location',
+            location: located.coordinates,
+            accuracyM: located.accuracyM,
+          }
         : undefined),
     [chosen, located],
   );
 
   return (
-    <DriveLayout stops={stops} route={plannedRoute}>
+    <DriveLayout stops={stops} route={plannedRoute} start={start}>
       <h1 className="text-3xl font-semibold">Drive this trip</h1>
       <StopList stops={stops} nextNumber={nextNumber} />
 

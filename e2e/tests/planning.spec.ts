@@ -34,6 +34,30 @@ test('asks which mall, plans only the chosen one, and deletes the trip on reques
   await expect(page.getByText('No saved trips.')).toBeVisible();
 });
 
+test('shows more of the map when the sheet is pulled down, and less again', async ({
+  page,
+  startApp,
+}, { project }) => {
+  test.skip(project.name !== 'phone', 'Wide screens have a panel beside the map instead');
+  const { url } = await startApp([]);
+  await page.goto(url);
+  await expect(page.getByText('Accurate to about 10 m')).toBeVisible();
+  const sheet = page.getByRole('main');
+  const topOf = async () => (await sheet.boundingBox())!.y / page.viewportSize()!.height;
+  await expect.poll(topOf).toBeLessThan(0.45);
+
+  const handle = (await page.getByRole('button', { name: 'Show a larger map' }).boundingBox())!;
+  const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 120, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(topOf).toBeGreaterThan(0.75);
+
+  await press(page, 'Show a smaller map');
+  await expect.poll(topOf).toBeLessThan(0.45);
+});
+
 test('explains a conflict and saves the compromise the user picks', async ({ page, startApp }) => {
   const { url } = await startApp([
     [geocode('the mall'), search('gas'), search('pharmacy'), search('coffee')],

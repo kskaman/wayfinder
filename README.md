@@ -136,6 +136,9 @@ to it until you leave it, and then takes the best route. A route that would miss
 offered. The choice belongs to starting the trip from the plan, so a trip opened from the history takes
 the best route at that time.
 
+The map follows the car and turns with it. Move the map to look around, and press **Re-centre** to go
+back. It also goes back by itself after ten seconds.
+
 To try it at a desk, plan a trip, press **Start trip now**, then **Start simulated drive**. The simulated
 car can take a wrong turn. It never changes the saved trip.
 

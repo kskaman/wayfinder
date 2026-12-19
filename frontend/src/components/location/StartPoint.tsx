@@ -4,7 +4,14 @@ import { SelectedPlace } from '../places/SelectedPlace';
 import { SourceLabel } from '../places/SourceLabel';
 import { StartPointPicker } from './StartPointPicker';
 
-export type Start = { title: string; location: Coordinates; place?: Place; source?: DataSource };
+/** Without a `place`, it is the user's own location. */
+export type Start = {
+  title: string;
+  location: Coordinates;
+  accuracyM?: number;
+  place?: Place;
+  source?: DataSource;
+};
 
 type StartPointProps = {
   start?: Start;

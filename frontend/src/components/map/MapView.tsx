@@ -6,7 +6,7 @@ import { MapMessage } from './MapMessage';
 // Loaded on its own, because the map library is large.
 const TomTomMap = lazy(() => import('./TomTomMap'));
 
-export const MapView = (content: MapContent) => (
+export const MapView = (content: MapContent & { isLarge: boolean }) => (
   <section aria-label="Map" className="h-full">
     {env.tomtomBrowserKey ? (
       <Suspense fallback={null}>

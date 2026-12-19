@@ -16,6 +16,7 @@ the stops already done, and the one button that moves the trip on.
 | `accent` | `#f05a00` | Route, car, finished stops. Never behind or as small text |
 | `accent-strong` | `#ce4a00` | The "go" button and the destination |
 | `accent-text` on `accent-soft` | `#b54100` on `#fdeadd` | Route updates and "In progress" |
+| `me` | `#1a6dff` | Only the dot for the user's own location |
 | `ink` | `#1e1e1b` | Text and ordinary buttons |
 | `muted` | `#666661` | Labels and secondary text |
 | `land` | `#e4f0de` | Map land, and behind the map while it loads |
@@ -36,7 +37,8 @@ and labels above facts 12 px capitals with an icon.
 - **One map:** it stays loaded behind every page, and pages only change what it shows. It glides to a new
   route instead of jumping.
 - **Phone:** the map fills the top 44% of the screen. The sheet overlaps it with 28 px corners and
-  scrolls up over it. The handle switches to a larger map.
+  scrolls up over it. Pulling or pressing the handle shows more of the map. The map itself never
+  changes size, so it never redraws.
 - **Wide screen (from 1024 px):** the map fills the window, and the sheet becomes a 420 px panel on
   the left, only as tall as its content.
 - **Top bar:** Plan and History on ordinary pages. On a trip: close, where it goes, history.
@@ -53,6 +55,18 @@ and labels above facts 12 px capitals with an icon.
 | Route choice | Up to three tiles in a row: name, driving time, distance. The others are grey lines on the map, and a tap selects one |
 | Map route | Orange when planned. While driving: orange behind the car, dark dashes ahead, red where slow |
 | Map pins | Number matches the list, with the name beside it |
+| Route times | Each route carries its driving time on the map. A label that would cover a pin is hidden |
+| Your location | Blue dot that breathes, in a circle as wide as the position is uncertain. The round button glides back to it |
+| Car | Orange disc with an arrow. The map turns with it, tilted, with more room ahead than behind |
+| Re-centre | Appears when the driver moves the map. After 10 seconds the map goes back by itself |
+
+## Motion
+
+Motion shows where something went, and nothing moves only to look lively.
+
+- The car glides along the road from one position to the next, so it never hops or cuts a corner.
+- The map glides to a new view in 0.7 seconds. From far away it jumps, because the way is not loaded.
+- With "reduce motion" switched on, the map stays flat with north up, and nothing glides or breathes.
 
 ## Left out of the reference on purpose
 
