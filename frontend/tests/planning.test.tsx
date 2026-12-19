@@ -120,7 +120,7 @@ it('shows the plan with what is not confirmed, and saves only after confirmation
   expect(screen.getByText(/Simulated data/)).toBeTruthy();
   expect(sent).toHaveLength(1);
 
-  await userEvent.click(screen.getByRole('button', { name: 'Confirm and save trip' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save for later' }));
   expect(await screen.findByText(/Trip saved/)).toBeTruthy();
   expect(sent[1]).toEqual({
     path: '/trips',
@@ -163,11 +163,11 @@ it('lets the user pick a compromise and saves that one', async () => {
 
   expect(await screen.findByRole('radio', { name: /Arrives 30 min late/ })).toBeTruthy();
   await userEvent.click(screen.getByRole('radio', { name: /Leaves out gas and coffee/ }));
-  await userEvent.click(screen.getByRole('button', { name: 'Confirm and save trip' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save for later' }));
   expect(sent[1]!.body.planId).toBe(uuid(3));
   // A failed save must be visible, and possible to repeat.
   expect(await screen.findByRole('alert')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Confirm and save trip' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Save for later' })).toBeTruthy();
 });
 
 it('keeps the text and opens the manual search when the AI fails', async () => {

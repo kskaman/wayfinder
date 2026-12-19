@@ -1,9 +1,9 @@
 import type { SaveTripRequest, TripDetail } from '@wayfinder/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { DriveSession } from '../../driving/drive-session';
 import { SIMULATED_SPEED } from '../../driving/position-sources';
-import type { DriveStop } from '../../driving/route-progress';
+import { pathUntil, type DriveStop } from '../../driving/route-progress';
 import { clearNextStop, saveNextStop } from '../../driving/saved-progress';
 import { useDrive } from '../../hooks/useDrive';
 import { useChangeTrip, useUpdateTrip } from '../../hooks/useTrips';
@@ -45,6 +45,11 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
   const isChanging = changingAt === nextNumber && phase !== 'arrived';
 
   useEffect(() => setPaused(isChanging), [setPaused, isChanging]);
+
+  const driven = useMemo(
+    () => route && pathUntil(route, progress.alongM),
+    [route, progress.alongM],
+  );
 
   const openChange = () => {
     changeTrip.reset();
@@ -99,11 +104,16 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
     );
 
   return (
-    <DriveLayout stops={route?.stops ?? stops} route={route} vehicle={fix?.location}>
+    <DriveLayout
+      stops={route?.stops ?? stops}
+      route={route}
+      vehicle={fix?.location}
+      driven={driven}
+    >
       {isSimulated && (
         <Notice>
-          <strong>Simulated drive</strong>, {SIMULATED_SPEED} times normal speed. This is not your
-          real position or the real time.{isChanging && ' Paused while you change the trip.'}
+          <strong>Simulated drive</strong>, {SIMULATED_SPEED} times normal speed. Not your real
+          position or time.{isChanging && ' Paused while you change the trip.'}
         </Notice>
       )}
       <h1 className="sr-only">Driving</h1>
@@ -111,7 +121,7 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
       <DriveNotices state={drive.state} onRetryLocation={drive.retryLocation} />
 
       {phase === 'at_stop' && (
-        <Button className="w-full" onClick={() => session.leaveStop()}>
+        <Button variant="go" className="w-full" onClick={() => session.leaveStop()}>
           Continue to the next stop
         </Button>
       )}
@@ -138,7 +148,7 @@ export function ActiveDrive({ trip, simulatedStart, onStop, ...first }: ActiveDr
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-t border-line pt-6">
+      <div className="flex flex-wrap gap-2 *:flex-1">
         {route && !hasArrived && !isChanging && session.stopsLeft().length > 0 && (
           <Button variant="secondary" onClick={openChange}>
             Change trip

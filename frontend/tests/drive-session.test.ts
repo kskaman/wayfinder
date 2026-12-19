@@ -6,6 +6,7 @@ import {
   distanceM,
   estimate,
   measureRoute,
+  pathUntil,
   START,
   updateProgress,
   type DriveStop,
@@ -64,6 +65,16 @@ it('counts down as the driver moves, including the time planned at stops', async
   expect(toStopM).toBeCloseTo(1000, -1);
   expect((stopAt - fix!.at) / 1000).toBeCloseTo(100, 0);
   expect((arriveAt - fix!.at) / 1000).toBeCloseTo(100 + 600 + 300, 0);
+});
+
+it('marks only the part of the route already driven', async () => {
+  const { move } = await startDrive();
+  const { route, progress } = await move(at(1000));
+  const driven = pathUntil(route!, progress.alongM);
+  expect(driven).toHaveLength(2);
+  expect(driven[0]).toEqual(at(0));
+  expect(distanceM(driven[1]!, at(1000))).toBeLessThan(5);
+  expect(pathUntil(route!, route!.distancesM.at(-1)!)).toEqual(route!.path);
 });
 
 it('asks for no new route while the driver follows the current one', async () => {

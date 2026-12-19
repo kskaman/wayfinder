@@ -49,7 +49,7 @@ export function ChangeTrip(props: ChangeTripProps) {
     );
 
   return (
-    <section aria-label="Change this trip" className="space-y-4 rounded-lg border border-line p-4">
+    <section aria-label="Change this trip" className="space-y-5 border-y border-line py-6">
       {response?.outcome === 'question' && (
         <QuestionCard
           response={response}
@@ -71,6 +71,7 @@ export function ChangeTrip(props: ChangeTripProps) {
           />
           <SourceLabel source={trip.source} />
           <Button
+            variant="go"
             className="w-full"
             disabled={request.isPending || isSaving}
             onClick={() =>

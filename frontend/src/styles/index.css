@@ -1,31 +1,79 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/geist';
 
-/* The accent is the green used on highway guide signs. Amber marks data that is not real. */
+/*
+ * Orange is the trip: the route, the car, what is done, and the one button that moves the trip on.
+ * Ink is everything else. Green, red and amber only ever mean on time, late and not certain.
+ */
 @theme {
-  --font-sans: 'Figtree Variable', system-ui, sans-serif;
-  --color-ink: #14231d;
-  --color-muted: #55645d;
-  --color-line: #d5ddd9;
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --color-ink: #1e1e1b;
+  --color-muted: #666661;
+  --color-line: #e7e7e2;
   --color-panel: #ffffff;
-  --color-canvas: #edf2ef;
-  --color-sign: #00684a;
-  --color-sign-dark: #00513a;
-  --color-vehicle: #1d5fd1;
+  --color-soft: #f4f4f0;
+  --color-land: #e4f0de;
+  --color-accent: #f05a00;
+  /* For buttons, because white on the brighter orange is too hard to read. */
+  --color-accent-strong: #ce4a00;
+  --color-accent-soft: #fdeadd;
+  /* Text on the soft orange. */
+  --color-accent-text: #b54100;
+  --color-good: #2f7d14;
+  --color-good-bg: #e6f4df;
+  --color-slow: #ea1e1e;
   --color-notice: #7a4b00;
   --color-notice-bg: #fff3d6;
-  --color-danger: #a3261b;
-  --color-danger-bg: #fdecea;
+  --color-danger: #c0241d;
+  --color-danger-bg: #fdeae8;
+  --radius-sheet: 1.75rem;
+  --shadow-float: 0 1px 2px rgb(30 30 27 / 0.08), 0 8px 24px rgb(30 30 27 / 0.12);
 }
 
 @layer base {
   body {
-    @apply bg-canvas font-sans text-ink antialiased;
+    @apply bg-soft font-sans text-ink caret-accent antialiased;
   }
   button {
     @apply cursor-pointer disabled:cursor-not-allowed;
   }
+  h1,
+  h2,
+  legend {
+    @apply tracking-tight text-balance;
+  }
+  ::selection {
+    @apply bg-accent/25;
+  }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-sign;
+    @apply outline-2 outline-offset-2 outline-ink;
+  }
+}
+
+/* Outside the layers, because the map library brings its own styles. */
+.map-canvas .maplibregl-ctrl-top-right {
+  /* Phones pinch to zoom, and the top bar is here. */
+  display: none;
+}
+.map-canvas .maplibregl-ctrl-bottom-right {
+  /* Keeps the map credit above the rounded top of the sheet. */
+  bottom: var(--radius-sheet);
+}
+@media (width >= 64rem) {
+  .map-canvas .maplibregl-ctrl-top-right {
+    display: block;
+  }
+  .map-canvas .maplibregl-ctrl-bottom-right {
+    bottom: 0;
+  }
+  .map-canvas .maplibregl-ctrl-group {
+    margin: 1rem 1rem 0 0;
+    border-radius: 1.25rem;
+    overflow: hidden;
+    box-shadow: var(--shadow-float);
+  }
+  .map-canvas .maplibregl-ctrl-group button {
+    width: 2.5rem;
+    height: 2.5rem;
   }
 }

@@ -1,54 +1,90 @@
 import type { Coordinates } from '@wayfinder/shared';
-import { LngLatBounds, Map, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
+import {
+  LngLat,
+  LngLatBounds,
+  Map,
+  Marker,
+  NavigationControl,
+  setWorkerUrl,
+  type GeoJSONSource,
+} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'react';
+import { formatDuration } from '../../utils/format';
 import {
+  coveredPx,
   DEFAULT_CENTER,
+  DELAY_CLASS,
   FIT_PADDING_PX,
   FOLLOW_PAUSE_MS,
   FOLLOW_ZOOM,
-  pinClass,
-  ROUTE_LINE,
+  MIN_HEADING_M,
+  PIN_CLASS,
+  PIN_NAME_CLASS,
+  pinDotClass,
+  ROUTE_COLORS,
   VEHICLE_CLASS,
+  VEHICLE_ICON,
   type MapContent,
   type MapPoint,
 } from './map-config';
+import { quietStyle, styleUrl } from './map-style';
 import { MapLoadError } from './MapMessage';
 
 setWorkerUrl(workerUrl);
 
-const styleUrl = (apiKey: string) =>
-  'https://api.tomtom.com/style/1/style/22.2.1-9' +
-  `?key=${encodeURIComponent(apiKey)}&map=2/basic_street-light&poi=2/poi_light`;
-
 const ROUTE_ID = 'route';
+const DRIVEN_ID = 'driven';
+const ROUTE_LAYERS = ['route-edge', 'route-line', 'route-slow'];
+
+function createLabel(className: string, text: string) {
+  const label = document.createElement('div');
+  label.className = className;
+  // Never as HTML: the names of places come from outside.
+  label.textContent = text;
+  return label;
+}
 
 function createPin({ kind, number, title }: MapPoint) {
-  const pin = document.createElement('div');
-  pin.className = pinClass(kind);
-  pin.textContent = String(number ?? '');
+  const pin = createLabel(PIN_CLASS, '');
+  pin.append(
+    createLabel(pinDotClass(kind), String(number ?? '')),
+    createLabel(PIN_NAME_CLASS, title),
+  );
   pin.title = title;
   return pin;
 }
 
+const toLine = (part: Coordinates[], isSlow = false) => ({
+  type: 'Feature' as const,
+  properties: { isSlow },
+  geometry: { type: 'LineString' as const, coordinates: part.map(({ lat, lng }) => [lng, lat]) },
+});
+
 /** The whole route, then its slow parts, which are drawn on top. */
-function toLines({ path, traffic }: NonNullable<MapContent['route']>) {
-  const toLine = (part: Coordinates[], isSlow: boolean) => ({
-    type: 'Feature' as const,
-    properties: { isSlow },
-    geometry: { type: 'LineString' as const, coordinates: part.map(({ lat, lng }) => [lng, lat]) },
-  });
-  const slowParts = traffic?.slowParts ?? [];
-  return [
-    toLine(path, false),
-    ...slowParts.map(({ from, to }) => toLine(path.slice(from, to + 1), true)),
-  ];
+const toLines = ({ path, traffic }: NonNullable<MapContent['route']>) => [
+  toLine(path),
+  ...(traffic?.slowParts ?? []).map(({ from, to }) => toLine(path.slice(from, to + 1), true)),
+];
+
+/** The delay is known for the whole route only, so it is shown where one slow part explains it. */
+function findDelay({ path, traffic }: NonNullable<MapContent['route']>) {
+  if (!traffic || traffic.delayS < 60 || traffic.slowParts.length !== 1) return undefined;
+  const { from, to } = traffic.slowParts[0]!;
+  const location = path[Math.floor((from + to) / 2)];
+  return location && { location, text: `+${formatDuration(traffic.delayS)} delay` };
+}
+
+/** Degrees clockwise from north. */
+function headingOf(from: Coordinates, to: Coordinates) {
+  const east = (to.lng - from.lng) * Math.cos((from.lat * Math.PI) / 180);
+  return (Math.atan2(east, to.lat - from.lat) * 180) / Math.PI;
 }
 
 /** TomTom's map style, drawn with the open-source MapLibre library. */
 export default function TomTomMap(props: MapContent & { apiKey: string }) {
-  const { apiKey, points, route, vehicle } = props;
+  const { apiKey, points, route, vehicle, driven } = props;
   const isFollowing = vehicle !== undefined;
   const containerRef = useRef<HTMLDivElement>(null);
   /** Set once the style has loaded, because lines cannot be drawn before that. */
@@ -60,7 +96,6 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
     try {
       instance = new Map({
         container: containerRef.current!,
-        style: styleUrl(apiKey),
         center: DEFAULT_CENTER,
         zoom: 11,
         attributionControl: { compact: false, customAttribution: '© TomTom' },
@@ -71,6 +106,10 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
       return;
     }
     instance.addControl(new NavigationControl({ showCompass: false }));
+    // Centers everything in the part of the map that can be seen.
+    const keepClear = () => void instance.setPadding(coveredPx());
+    keepClear();
+    instance.on('resize', keepClear);
 
     // A single missing tile is harmless, but without its style the map stays blank.
     let hasStyle = false;
@@ -81,6 +120,8 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
     instance.on('error', () => {
       if (!hasStyle) setFailed(true);
     });
+
+    instance.setStyle(styleUrl(apiKey), { transformStyle: (_, style) => quietStyle(style) });
 
     return () => {
       setMap(undefined);
@@ -96,26 +137,33 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
       new Marker({ element: createPin(point) }).setLngLat(point.location).addTo(map),
     );
 
-    if (isFollowing) {
-      // The view belongs to the driver.
-    } else if (points.length === 1) {
-      map.jumpTo({ center: first.location, zoom: 13 });
-    } else {
+    const showAll = () => {
+      // While driving, the view belongs to the driver.
+      if (isFollowing) return;
+      if (points.length === 1) return void map.jumpTo({ center: first.location, zoom: 13 });
       const bounds = new LngLatBounds();
       for (const location of [...points.map((point) => point.location), ...(route?.path ?? [])]) {
         bounds.extend(location);
       }
       map.fitBounds(bounds, { padding: FIT_PADDING_PX });
-    }
-    return () => markers.forEach((marker) => marker.remove());
+    };
+    showAll();
+    map.on('resize', showAll);
+    return () => {
+      map.off('resize', showAll);
+      markers.forEach((marker) => marker.remove());
+    };
   }, [map, points, route, isFollowing]);
 
-  const vehicleRef = useRef<{ marker: Marker; pausedUntil: number }>(undefined);
+  const vehicleRef = useRef<{ marker: Marker; pausedUntil: number; headingFrom?: Coordinates }>(
+    undefined,
+  );
   useEffect(() => {
     if (!map || !isFollowing) return;
-    const element = document.createElement('div');
-    element.className = VEHICLE_CLASS;
-    const current = { marker: new Marker({ element }), pausedUntil: 0 };
+    const element = createLabel(VEHICLE_CLASS, '');
+    element.innerHTML = VEHICLE_ICON;
+    const marker = new Marker({ element, rotationAlignment: 'map' });
+    const current = { marker, pausedUntil: 0 };
     vehicleRef.current = current;
     const pause = () => (current.pausedUntil = Date.now() + FOLLOW_PAUSE_MS);
     map.on('dragstart', pause);
@@ -130,32 +178,83 @@ export default function TomTomMap(props: MapContent & { apiKey: string }) {
     const current = vehicleRef.current;
     if (!map || !vehicle || !current) return;
     current.marker.setLngLat(vehicle).addTo(map);
+    const from = (current.headingFrom ??= vehicle);
+    if (new LngLat(from.lng, from.lat).distanceTo(LngLat.convert(vehicle)) >= MIN_HEADING_M) {
+      current.marker.setRotation(headingOf(from, vehicle));
+      current.marker.getElement().dataset.heading = '';
+      current.headingFrom = vehicle;
+    }
     if (Date.now() >= current.pausedUntil) map.jumpTo({ center: vehicle });
   }, [map, vehicle]);
 
   useEffect(() => {
     if (!map || !route) return;
-    map.addSource(ROUTE_ID, {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: toLines(route) },
-    });
+    const toData = (features: ReturnType<typeof toLine>[]) =>
+      ({ type: 'FeatureCollection', features }) as const;
+    map.addSource(ROUTE_ID, { type: 'geojson', data: toData(toLines(route)) });
+    map.addSource(DRIVEN_ID, { type: 'geojson', data: toData([]) });
+
+    const round = { 'line-cap': 'round', 'line-join': 'round' } as const;
+    const [edge, line, slow] = ROUTE_LAYERS as [string, string, string];
     map.addLayer({
-      id: ROUTE_ID,
+      id: edge,
       type: 'line',
       source: ROUTE_ID,
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      layout: round,
+      paint: { 'line-color': ROUTE_COLORS.edge, 'line-width': 9 },
+    });
+    map.addLayer({
+      id: line,
+      type: 'line',
+      source: ROUTE_ID,
+      filter: ['!', ['get', 'isSlow']],
+      layout: isFollowing ? { 'line-join': 'round' } : round,
       paint: {
-        'line-color': ['case', ['get', 'isSlow'], ROUTE_LINE.slowColor, ROUTE_LINE.color],
-        'line-width': ROUTE_LINE.width,
+        'line-color': isFollowing ? ROUTE_COLORS.ahead : ROUTE_COLORS.route,
+        'line-width': 5,
+        ...(isFollowing && { 'line-dasharray': [2, 0.6] }),
       },
     });
-    return () => {
-      // The map may already be gone when the page is left.
-      if (!map.getLayer(ROUTE_ID)) return;
-      map.removeLayer(ROUTE_ID);
-      map.removeSource(ROUTE_ID);
-    };
-  }, [map, route]);
+    map.addLayer({
+      id: slow,
+      type: 'line',
+      source: ROUTE_ID,
+      filter: ['get', 'isSlow'],
+      layout: round,
+      paint: { 'line-color': ROUTE_COLORS.slow, 'line-width': 5 },
+    });
+    map.addLayer({
+      id: DRIVEN_ID,
+      type: 'line',
+      source: DRIVEN_ID,
+      layout: round,
+      paint: { 'line-color': ROUTE_COLORS.route, 'line-width': 5 },
+    });
 
-  return failed ? <MapLoadError /> : <div ref={containerRef} className="h-full" />;
+    const delay = findDelay(route);
+    const delayMarker =
+      delay &&
+      new Marker({
+        element: createLabel(DELAY_CLASS, delay.text),
+        anchor: 'right',
+        offset: [-12, 0],
+      })
+        .setLngLat(delay.location)
+        .addTo(map);
+
+    return () => {
+      delayMarker?.remove();
+      // The map may already be gone when the page is left.
+      if (!map.getLayer(DRIVEN_ID)) return;
+      [...ROUTE_LAYERS, DRIVEN_ID].forEach((id) => map.removeLayer(id));
+      [ROUTE_ID, DRIVEN_ID].forEach((id) => map.removeSource(id));
+    };
+  }, [map, route, isFollowing]);
+
+  useEffect(() => {
+    if (!map || !route || !driven) return;
+    map.getSource<GeoJSONSource>(DRIVEN_ID)?.setData(toLine(driven));
+  }, [map, route, isFollowing, driven]);
+
+  return failed ? <MapLoadError /> : <div ref={containerRef} className="map-canvas h-full" />;
 }

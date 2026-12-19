@@ -1,17 +1,20 @@
 import type { ComponentProps } from 'react';
 import { Link } from 'react-router';
 
+const FILLED = 'px-5 disabled:opacity-40';
 const VARIANTS = {
-  primary: 'bg-sign text-white hover:bg-sign-dark disabled:opacity-60',
-  secondary: 'border border-line bg-panel hover:border-sign disabled:opacity-60',
-  danger: 'bg-danger text-white hover:opacity-90 disabled:opacity-60',
-  link: 'px-0! text-sign underline underline-offset-4 hover:text-sign-dark',
+  primary: `${FILLED} bg-ink text-white hover:bg-ink/85`,
+  /** Moves the trip on. At most one on screen. */
+  go: `${FILLED} bg-accent-strong text-white hover:bg-accent-strong/90`,
+  secondary: `${FILLED} bg-ink/6 hover:bg-ink/12`,
+  danger: `${FILLED} bg-danger text-white hover:bg-danger/90`,
+  link: 'underline decoration-ink/25 decoration-2 underline-offset-4 hover:decoration-ink',
 };
 
 type Variant = { variant?: keyof typeof VARIANTS };
 
 const buttonClass = (variant: keyof typeof VARIANTS, className: string) =>
-  `min-h-11 rounded-lg px-4 font-semibold whitespace-nowrap ${VARIANTS[variant]} ${className}`;
+  `inline-flex min-h-12 items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition-colors [&_svg]:size-4.5 [&_svg]:shrink-0 ${VARIANTS[variant]} ${className}`;
 
 export const Button = ({
   variant = 'primary',
@@ -27,8 +30,5 @@ export const ButtonLink = ({
   className = '',
   ...props
 }: ComponentProps<typeof Link> & Variant) => (
-  <Link
-    className={`inline-grid place-content-center ${buttonClass(variant, className)}`}
-    {...props}
-  />
+  <Link className={buttonClass(variant, className)} {...props} />
 );

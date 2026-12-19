@@ -23,7 +23,7 @@ test('asks which mall, plans only the chosen one, and deletes the trip on reques
 
   // Nothing is stored until the user confirms.
   expect((await (await page.request.get(`${url}/api/v1/trips`)).json()).trips).toEqual([]);
-  await press(page, 'Confirm and save trip');
+  await press(page, 'Save for later');
   await page.getByRole('link', { name: 'See your trips' }).click();
   await expect(page.getByText('Start → gas → mall')).toBeVisible();
 
@@ -54,7 +54,7 @@ test('explains a conflict and saves the compromise the user picks', async ({ pag
   const kept = await itinerary(page).count();
   expect(kept).toBeLessThan(4);
 
-  await press(page, 'Confirm and save trip');
+  await press(page, 'Save for later');
   await page.getByRole('link', { name: 'Start trip' }).click();
   await expect(page.getByRole('heading', { name: 'Drive this trip' })).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(kept);
@@ -114,7 +114,7 @@ test('keeps the request when the AI never answers, and plans by hand without loc
   await byHand.getByRole('button', { name: 'Plan trip' }).click();
 
   await expect(itinerary(page)).toHaveText([/Sample Fuel Stop/, /Sample Mall North/]);
-  await press(page, 'Confirm and save trip');
+  await press(page, 'Save for later');
   await expect(page.getByText('Trip saved.')).toBeVisible();
 });
 

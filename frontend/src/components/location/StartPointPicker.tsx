@@ -1,4 +1,5 @@
 import type { DataSource, Place } from '@wayfinder/shared';
+import { LocateFixed } from 'lucide-react';
 import { useState } from 'react';
 import type { GeolocationState } from '../../hooks/useGeolocation';
 import { PlaceSearch } from '../places/PlaceSearch';
@@ -30,6 +31,7 @@ export function StartPointPicker({ geolocation, onLocate, onSelectPlace }: Start
   return (
     <div className="space-y-3">
       <Button className="w-full" onClick={onLocate} disabled={locating}>
+        <LocateFixed aria-hidden="true" />
         {locating ? 'Finding your location…' : 'Use my current location'}
       </Button>
 

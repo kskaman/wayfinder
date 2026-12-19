@@ -9,19 +9,19 @@ type QuestionCardProps = {
 
 export const QuestionCard = ({ response, disabled, onChoose }: QuestionCardProps) => (
   <section aria-label="Question" className="space-y-3">
-    <p role="status" className="text-lg font-semibold">
+    <p role="status" className="text-xl font-semibold tracking-tight text-balance">
       {response.question}
     </p>
     {response.options.length > 0 && (
       <>
-        <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
           {response.options.map(({ placeId, name, address }) => (
             <li key={placeId}>
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => onChoose(placeId)}
-                className="w-full px-3 py-2.5 text-left -outline-offset-2! hover:bg-canvas disabled:opacity-60"
+                className="w-full px-4 py-3 text-left -outline-offset-2! transition-colors hover:bg-soft disabled:opacity-60"
               >
                 <span className="block font-semibold">{name}</span>
                 <span className="block text-sm text-muted">{address}</span>

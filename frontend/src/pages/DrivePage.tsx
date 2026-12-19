@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { ActiveDrive } from '../components/drive/ActiveDrive';
 import { DriveSetup } from '../components/drive/DriveSetup';
+import { TripBar } from '../components/layout/TopBar';
 import type { Start } from '../components/location/StartPoint';
 import { Button, ButtonLink } from '../components/ui/Button';
 import { Notice } from '../components/ui/Notice';
@@ -10,24 +11,31 @@ import type { DriveStop } from '../driving/route-progress';
 import { loadNextStop } from '../driving/saved-progress';
 import { useTrip } from '../hooks/useTrips';
 
+const MESSAGE_PAGE = 'mx-auto max-w-2xl space-y-4 px-5 pt-24 pb-8';
+
 export function DrivePage() {
   const { tripId = '' } = useParams();
   const trip = useTrip(tripId);
 
-  if (trip.data) return <DriveTrip key={tripId} trip={trip.data} />;
+  const { stops } = trip.data ?? {};
   return (
-    <main className="mx-auto w-full max-w-2xl flex-1 space-y-3 p-4 sm:p-6">
-      {trip.isError ? (
-        <>
-          <Notice tone="danger">{trip.error.message}</Notice>
-          <Button variant="secondary" onClick={() => trip.refetch()}>
-            Try again
-          </Button>
-        </>
+    <>
+      <TripBar from={stops?.[0]?.label} to={stops?.at(-1)?.label} />
+      {trip.data ? (
+        <DriveTrip key={tripId} trip={trip.data} />
       ) : (
-        <p className="text-muted">Loading trip…</p>
+        <main className={MESSAGE_PAGE}>
+          {trip.isError ? (
+            <>
+              <Notice tone="danger">{trip.error.message}</Notice>
+              <Button onClick={() => trip.refetch()}>Try again</Button>
+            </>
+          ) : (
+            <p className="text-muted">Loading trip…</p>
+          )}
+        </main>
       )}
-    </main>
+    </>
   );
 }
 
@@ -42,7 +50,7 @@ function DriveTrip({ trip }: { trip: TripDetail }) {
   if (drive) return <ActiveDrive trip={trip} {...drive} onStop={() => setDrive(undefined)} />;
   if (!stops) {
     return (
-      <main className="mx-auto w-full max-w-2xl flex-1 space-y-3 p-4 sm:p-6">
+      <main className={MESSAGE_PAGE}>
         <Notice>
           {trip.status === 'completed' || trip.status === 'cancelled'
             ? 'This trip has ended.'

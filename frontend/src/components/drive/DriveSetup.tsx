@@ -34,11 +34,12 @@ export function DriveSetup({ trip, stops, plannedStart, onDrive, onSimulate }: D
 
   return (
     <DriveLayout stops={stops}>
-      <h1 className="text-2xl font-bold">Drive this trip</h1>
+      <h1 className="text-3xl font-semibold">Drive this trip</h1>
       <StopList stops={stops} nextNumber={1} />
 
       <div className="space-y-3">
         <Button
+          variant="go"
           className="w-full"
           disabled={updateTrip.isPending}
           onClick={() =>
@@ -55,7 +56,7 @@ export function DriveSetup({ trip, stops, plannedStart, onDrive, onSimulate }: D
       </div>
 
       <section aria-labelledby="simulate-heading" className="space-y-3 border-t border-line pt-6">
-        <h2 id="simulate-heading" className="font-bold">
+        <h2 id="simulate-heading" className="text-lg font-semibold">
           Try it without driving
         </h2>
         <p className="text-sm text-muted">

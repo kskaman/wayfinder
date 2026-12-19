@@ -8,9 +8,9 @@ import { PlanPage } from './pages/PlanPage';
 export const App = () => (
   <SessionGate>
     <Routes>
+      <Route path="trips/:tripId/drive" element={<DrivePage />} />
       <Route element={<AppLayout />}>
         <Route index element={<PlanPage />} />
-        <Route path="trips/:tripId/drive" element={<DrivePage />} />
         <Route path="history" element={<HistoryPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

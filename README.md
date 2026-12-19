@@ -126,7 +126,7 @@ While driving, the browser itself works out progress, arrival times and wrong tu
 position to the server only to get a route: at the start, after leaving the route, and about every
 five minutes for new travel times. The position is never stored.
 
-To try it at a desk, save a trip, press **Start trip**, then **Start simulated drive**. The simulated
+To try it at a desk, plan a trip, press **Start trip now**, then **Start simulated drive**. The simulated
 car can take a wrong turn. It never changes the saved trip.
 
 Press **Change trip** to change what is left of the trip in a sentence. Stops already visited stay as
@@ -173,4 +173,4 @@ pnpm ai:stats                                              # speed, errors and c
 
 ## AI coding tools
 
-Built with help from Claude Code.
+Built with help from Claude Code and the Impeccable design skill.

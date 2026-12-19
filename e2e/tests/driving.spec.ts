@@ -18,7 +18,7 @@ const planGasAndMall: Replies = [
 
 async function saveTrip(page: Page, url: string) {
   await askFor(page, url, 'Take me to the mall within 90 minutes, and stop for gas');
-  await press(page, 'Confirm and save trip');
+  await press(page, 'Save for later');
   await page.getByRole('link', { name: 'Start trip' }).click();
 }
 
@@ -93,6 +93,20 @@ test('finds a new route after a wrong turn in a simulated drive', async ({ page,
   // The saved trip was never started.
   await page.getByRole('link', { name: 'History' }).click();
   await expect(page.getByText(/^Saved/)).toBeVisible();
+});
+
+test('starts a trip straight from the plan, and saves it once', async ({ page, startApp }) => {
+  const { url } = await startApp(planGasAndMall);
+  await askFor(page, url, 'Take me to the mall within 90 minutes, and stop for gas');
+  // In view without scrolling, on a phone too.
+  await expect(page.getByRole('button', { name: 'Start trip now' })).toBeInViewport({ ratio: 1 });
+  expect((await (await page.request.get(`${url}/api/v1/trips`)).json()).trips).toEqual([]);
+
+  await press(page, 'Start trip now');
+  await press(page, 'Start driving');
+  await expect(page.getByText('Next stop')).toBeVisible();
+  const { trips } = await (await page.request.get(`${url}/api/v1/trips`)).json();
+  expect(trips).toMatchObject([{ status: 'active' }]);
 });
 
 test("never shows one user's trips to another", async ({ browser, page, startApp }) => {

@@ -27,7 +27,7 @@ export function RequestForm(props: RequestFormProps) {
         if (canSubmit) onSubmit();
       }}
     >
-      <label htmlFor={inputId} className="block font-bold">
+      <label htmlFor={inputId} className="block text-lg font-semibold tracking-tight">
         {label}
       </label>
       <textarea
@@ -42,7 +42,7 @@ export function RequestForm(props: RequestFormProps) {
         placeholder={placeholder}
         maxLength={500}
         rows={3}
-        className="block w-full resize-none rounded-lg border border-line bg-panel px-3 py-2.5 placeholder:text-muted"
+        className="block w-full resize-none rounded-2xl border border-transparent bg-soft px-4 py-3 outline-none focus:border-ink focus:bg-panel placeholder:text-muted"
       />
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={!canSubmit}>

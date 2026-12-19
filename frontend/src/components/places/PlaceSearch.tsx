@@ -32,7 +32,7 @@ export function PlaceSearch({ label, placeholder, near, onSelect }: PlaceSearchP
           search.mutate(trimmed);
         }}
       >
-        <label htmlFor={inputId} className="mb-1 block text-sm font-medium">
+        <label htmlFor={inputId} className="mb-2 block text-sm font-semibold">
           {label}
         </label>
         <div className="flex gap-2">
@@ -43,7 +43,7 @@ export function PlaceSearch({ label, placeholder, near, onSelect }: PlaceSearchP
             placeholder={placeholder}
             maxLength={200}
             autoComplete="off"
-            className="min-h-11 w-full min-w-0 rounded-lg border border-line bg-panel px-3 placeholder:text-muted"
+            className="min-h-12 w-full min-w-0 rounded-full border border-transparent bg-soft px-5 outline-none focus:border-ink focus:bg-panel placeholder:text-muted"
           />
           <Button type="submit" disabled={trimmed.length < 2 || search.isPending}>
             {search.isPending ? 'Searching…' : 'Search'}
@@ -62,13 +62,13 @@ export function PlaceSearch({ label, placeholder, near, onSelect }: PlaceSearchP
       {search.isSuccess && search.data.places.length > 0 && (
         <div className="space-y-2">
           <SourceLabel source={search.data.source} />
-          <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
             {search.data.places.map((place) => (
               <li key={place.placeId}>
                 <button
                   type="button"
                   onClick={() => onSelect(place, search.data.source, search.variables)}
-                  className="w-full px-3 py-2.5 text-left -outline-offset-2! hover:bg-canvas"
+                  className="w-full px-4 py-3 text-left -outline-offset-2! transition-colors hover:bg-soft"
                 >
                   <span className="block font-semibold">{place.name}</span>
                   <span className="block text-sm text-muted">{place.address}</span>

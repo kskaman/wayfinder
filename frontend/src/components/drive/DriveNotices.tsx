@@ -1,7 +1,9 @@
+import { Route } from 'lucide-react';
 import type { DriveState } from '../../driving/drive-session';
 import { OFF_ROUTE_FIXES } from '../../driving/route-progress';
 import { formatDuration, formatTime } from '../../utils/format';
 import { Button } from '../ui/Button';
+import { Eyebrow } from '../ui/Eyebrow';
 import { Notice } from '../ui/Notice';
 
 type DriveNoticesProps = { state: DriveState; onRetryLocation: () => void };
@@ -37,11 +39,18 @@ export function DriveNotices({ state, onRetryLocation }: DriveNoticesProps) {
         <Notice>You left the route. Finding a new one…</Notice>
       ) : (
         change && (
-          <Notice tone="success">
-            {change.reason === 'left_route' ? 'New route found.' : 'Travel times have changed.'} You
-            now arrive at {formatTime(change.arriveAt)}
-            {describeDifference(change.laterByS)}.
-          </Notice>
+          <div role="status" className="space-y-1 rounded-2xl bg-accent-soft p-4">
+            <Eyebrow icon={Route} className="text-accent-text">
+              Route update
+            </Eyebrow>
+            <p className="text-lg font-semibold tracking-tight">
+              {change.reason === 'left_route' ? 'New route found' : 'Travel times have changed'}
+            </p>
+            <p className="text-sm">
+              You now arrive at {formatTime(change.arriveAt)}
+              {describeDifference(change.laterByS)}.
+            </p>
+          </div>
         )
       )}
     </div>

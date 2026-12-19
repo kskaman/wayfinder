@@ -148,6 +148,12 @@ export function pointAt({ path, distancesM }: DriveRoute, alongM: number): Coord
   };
 }
 
+/** The route from its start up to a distance along it. */
+export const pathUntil = (route: DriveRoute, alongM: number): Coordinates[] => [
+  ...route.path.filter((_, i) => route.distancesM[i]! < alongM),
+  pointAt(route, alongM),
+];
+
 export function reachStop(route: DriveRoute, progress: Progress, at: number): Progress {
   const isLast = progress.legIndex === route.legs.length - 1;
   return {

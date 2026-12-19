@@ -1,8 +1,8 @@
 import type { DataSource, Place, PlanOption } from '@wayfinder/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StartPoint, type Start } from '../components/location/StartPoint';
+import { MapLayout } from '../components/layout/MapLayout';
 import type { MapPoint } from '../components/map/map-config';
-import { MapView } from '../components/map/MapView';
 import { SourceLabel } from '../components/places/SourceLabel';
 import { CompromisePicker } from '../components/plan/CompromisePicker';
 import { ItineraryCard } from '../components/plan/ItineraryCard';
@@ -53,7 +53,8 @@ export function PlanPage() {
   const option = trip?.options[selected];
   const points = useMemo(() => listPoints(start, option), [start, option]);
 
-  // The form is below the answer, so a new answer would otherwise appear out of sight.
+  // The answer is at the top, above the form. The large margin stops the scroll at the very top,
+  // where the map can be seen too.
   const answerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (response) answerRef.current?.scrollIntoView({ block: 'start' });
@@ -84,99 +85,96 @@ export function PlanPage() {
   };
 
   return (
-    <main className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
-      <div className="space-y-6 bg-panel p-4 sm:p-6 lg:w-105 lg:shrink-0 lg:overflow-y-auto">
-        <h1 className="text-2xl font-bold">Plan a trip</h1>
+    <MapLayout map={{ points, route: option?.route }}>
+      <h1 className={response ? 'sr-only' : 'text-3xl font-semibold'}>Plan a trip</h1>
 
-        <section aria-labelledby="start-heading" className="space-y-3">
-          <h2 id="start-heading" className="font-bold">
-            Start
-          </h2>
-          <StartPoint
-            start={start}
-            geolocation={geolocation}
-            onSelectPlace={(place, source) => setStartPlace({ place, source })}
-            onClear={() => {
-              // Any plan on screen began somewhere else.
-              startOver();
-              setStartPlace(undefined);
-              geolocation.reset();
-            }}
+      {response?.outcome === 'question' && (
+        <div ref={answerRef} className="scroll-mt-[100svh]">
+          <QuestionCard
+            response={response}
+            disabled={request.isPending}
+            onChoose={(chosenPlaceId) => send({ chosenPlaceId })}
           />
-        </section>
+        </div>
+      )}
 
-        {response?.outcome === 'question' && (
-          <div ref={answerRef} className="scroll-mt-4">
-            <QuestionCard
-              response={response}
-              disabled={request.isPending}
-              onChoose={(chosenPlaceId) => send({ chosenPlaceId })}
-            />
-          </div>
-        )}
-
-        {trip && option && (
-          <div ref={answerRef} className="space-y-4 border-t border-line pt-6">
-            {trip.outcome === 'conflict' && (
-              <CompromisePicker options={trip.options} selected={selected} onSelect={setSelected} />
-            )}
-            <ItineraryCard
-              option={option}
-              departAt={trip.departAt}
-              cannotVerify={trip.cannotVerify}
-              // In a conflict, the choice above already says what is given up.
-              showBroken={trip.outcome === 'planned'}
-            />
-            {trip.outcome === 'planned' && (
-              <p className="text-sm text-muted">{explainChoice(trip)}</p>
-            )}
-            <SourceLabel source={trip.source} />
-            <SaveTrip
-              key={option.planId}
-              disabled={request.isPending}
-              start={start}
-              request={{ conversationId: trip.conversationId, planId: option.planId }}
-            />
-          </div>
-        )}
-
-        <div className="space-y-4 border-t border-line pt-6">
-          <RequestForm
-            {...form}
-            text={text}
-            onTextChange={setText}
-            isPending={request.isPending}
-            blockedReason={start ? undefined : 'Choose a start first.'}
-            onSubmit={() => send({ message: text.trim() })}
-          />
-          {error && <Notice tone="danger">{error.message}</Notice>}
-
-          {showManual && (
-            <ManualPlanner
-              start={start?.location}
-              isPending={request.isPending}
-              onPlan={(places) => send({ places })}
-            />
+      {trip && option && (
+        <div ref={answerRef} className="scroll-mt-[100svh] space-y-5">
+          {trip.outcome === 'conflict' && (
+            <CompromisePicker options={trip.options} selected={selected} onSelect={setSelected} />
           )}
-          <div className="flex flex-wrap gap-x-6">
-            {!trip && !showManual && (
-              <Button variant="link" onClick={() => setChoosingByHand(true)}>
-                Choose the places yourself
-              </Button>
-            )}
-            {response && (
-              <Button variant="link" onClick={startOver}>
-                Start over
-              </Button>
-            )}
-          </div>
+          <ItineraryCard
+            option={option}
+            departAt={trip.departAt}
+            cannotVerify={trip.cannotVerify}
+            // In a conflict, the choice above already says what is given up.
+            showBroken={trip.outcome === 'planned'}
+          />
+          {trip.outcome === 'planned' && (
+            <p className="text-sm text-muted">{explainChoice(trip)}</p>
+          )}
+          <SourceLabel source={trip.source} />
+          <SaveTrip
+            key={option.planId}
+            disabled={request.isPending}
+            start={start}
+            request={{ conversationId: trip.conversationId, planId: option.planId }}
+          />
+        </div>
+      )}
+
+      <section
+        aria-labelledby="start-heading"
+        className={`space-y-3 ${response ? 'border-t border-line pt-6' : ''}`}
+      >
+        <h2 id="start-heading" className="text-sm font-semibold">
+          Start
+        </h2>
+        <StartPoint
+          start={start}
+          geolocation={geolocation}
+          onSelectPlace={(place, source) => setStartPlace({ place, source })}
+          onClear={() => {
+            // Any plan on screen began somewhere else.
+            startOver();
+            setStartPlace(undefined);
+            geolocation.reset();
+          }}
+        />
+      </section>
+
+      <div className="space-y-4 border-t border-line pt-6">
+        <RequestForm
+          {...form}
+          text={text}
+          onTextChange={setText}
+          isPending={request.isPending}
+          blockedReason={start ? undefined : 'Choose a start first.'}
+          onSubmit={() => send({ message: text.trim() })}
+        />
+        {error && <Notice tone="danger">{error.message}</Notice>}
+
+        {showManual && (
+          <ManualPlanner
+            start={start?.location}
+            isPending={request.isPending}
+            onPlan={(places) => send({ places })}
+          />
+        )}
+        <div className="flex flex-wrap gap-x-6">
+          {!trip && !showManual && (
+            <Button variant="link" onClick={() => setChoosingByHand(true)}>
+              Choose the places yourself
+            </Button>
+          )}
+          {response && (
+            <Button variant="link" onClick={startOver}>
+              Start over
+            </Button>
+          )}
         </div>
       </div>
-
-      <div className="order-first h-64 lg:order-last lg:h-auto lg:flex-1">
-        <MapView points={points} route={option?.route} />
-      </div>
-    </main>
+    </MapLayout>
   );
 }
 
