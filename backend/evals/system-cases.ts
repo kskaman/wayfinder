@@ -54,6 +54,12 @@ export const SYSTEM_CASES: SystemCase[] = [
     test: 'travel times uses current traffic, except when places are too far apart for it',
   },
   {
+    topic: 'Impossible deadline',
+    situation: 'Each compromise needs a route, and one of the requests fails',
+    expected: 'The other compromises are still offered',
+    test: 'keeps the compromises that work when the route of another one fails',
+  },
+  {
     topic: 'Change while driving',
     situation: 'The driver adds a pharmacy after one stop was already visited',
     expected: 'Only the stops ahead change, and only after the driver accepts',

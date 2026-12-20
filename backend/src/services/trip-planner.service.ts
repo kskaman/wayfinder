@@ -15,6 +15,7 @@ import {
   type Waypoint,
 } from '../planning/optimizer.js';
 import { shortlist } from '../planning/shortlist.js';
+import { logger } from '../utils/logger.js';
 import { noRoute, type DirectionsService } from './directions.service.js';
 
 export type PlanRequest = Pick<Problem, 'order' | 'maxDetour'> & {
@@ -84,10 +85,11 @@ export class TripPlannerService {
       optionsCompared = result.optionsCompared;
 
       if (result.outcome === 'conflict') {
-        const options = await Promise.all(
+        const options = await keepWhatWorks(
           result.alternatives.map(async (plan) =>
             onRoute(plan, await this.directions.computeRoute(pointsOf(plan))),
           ),
+          option,
         );
         // On its real route, one of them may fit after all. Then it is a plan.
         const fitting = options.find(keepsMusts);
@@ -123,6 +125,21 @@ export class TripPlannerService {
     const columns = new Map(targets.map((place, i) => [place.placeId, i]));
     return (from, to) => grid[rows.get(from)!]![columns.get(to)!]!;
   }
+}
+
+/**
+ * The compromises do not depend on each other, so one failed route must not cost the user the
+ * others. If all of them fail, the route of an earlier attempt is still worth showing.
+ */
+async function keepWhatWorks(attempts: Promise<RoutedPlan>[], earlier?: RoutedPlan) {
+  const results = await Promise.allSettled(attempts);
+  const errors = results.filter((result) => result.status === 'rejected').map((r) => r.reason);
+  for (const err of errors) logger.warn({ err }, 'Could not route one of the compromises');
+
+  const routed = results.filter((result) => result.status === 'fulfilled').map((r) => r.value);
+  if (routed.length > 0) return routed;
+  if (earlier) return [earlier];
+  throw errors[0];
 }
 
 const keepsMusts = ({ plan }: RoutedPlan) => brokenMusts(plan).length === 0;

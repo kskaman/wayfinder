@@ -39,6 +39,17 @@ class LiveTrafficMaps extends SimulatedMapsProvider {
   }
 }
 
+/** The same, but the requests that `fails` picks get no answer. */
+function unreliableMaps(fails: (points: Coordinates[]) => boolean, factor = 1) {
+  const maps = new LiveTrafficMaps(factor);
+  const computeRoute = maps.computeRoute.bind(maps);
+  maps.computeRoute = async (points, roads) => {
+    if (fails(points)) throw new Error('timeout');
+    return computeRoute(points, roads);
+  };
+  return maps;
+}
+
 const plan = (maps: SimulatedMapsProvider, body: PlanRequest) =>
   new TripPlannerService(new DirectionsService(maps)).plan(body);
 
@@ -113,6 +124,47 @@ it('gives every compromise a real route with live traffic', async () => {
     expect(route.legs).toHaveLength(option.stops.length);
     expect(option.drivingS).toBe(route.durationS);
   }
+});
+
+it('keeps the compromises that work when the route of another one fails', async () => {
+  // There are two: arrive late, or leave out the fuel stop.
+  const body = request({ arriveBy: { time: minutesLater(20), strength: 'must' } });
+  const stopsOffered = async (fails: (points: Coordinates[]) => boolean) => {
+    const result = await plan(unreliableMaps(fails), body);
+    if (result.outcome !== 'conflict') throw new Error('Expected a conflict');
+    return result.options.map((option) => option.plan.stops.map((stop) => stop.placeId));
+  };
+  expect(await stopsOffered(() => false)).toEqual([['fuel', 'mall'], ['mall']]);
+  expect(await stopsOffered((points) => points.length === 2)).toEqual([['fuel', 'mall']]);
+  expect(await stopsOffered((points) => points.length === 3)).toEqual([['mall']]);
+  await expect(stopsOffered(() => true)).rejects.toMatchObject({ code: 'MAPS_UNAVAILABLE' });
+});
+
+it('still finds the compromise that fits after all when the route of another one fails', async () => {
+  // As above: the deadline is only met on the real route, with the fuel stop.
+  const body = request({ arriveBy: { time: minutesLater(24), strength: 'must' } });
+  const result = await plan(
+    unreliableMaps((points) => points.length === 2, 0.85),
+    body,
+  );
+  if (result.outcome !== 'planned') throw new Error('Expected a plan');
+  expect(result.options[0].plan.stops.map((stop) => stop.placeId)).toEqual(['fuel', 'mall']);
+  expect(result.options[0].plan.arriveS).toBeLessThan(24 * 60);
+});
+
+it('offers the first route with its real times when no compromise gets a route', async () => {
+  let requests = 0;
+  // The first two requests are the roads of the first plan, which turns out to be late.
+  const maps = unreliableMaps(() => ++requests > 2, 2);
+  const result = await plan(
+    maps,
+    request({ arriveBy: { time: minutesLater(30), strength: 'must' } }),
+  );
+  if (result.outcome !== 'conflict') throw new Error('Expected a conflict');
+  expect(requests).toBeGreaterThan(2);
+  expect(result.options).toHaveLength(1);
+  expect(result.options[0]!.plan.arriveS).toBe(result.options[0]!.route.durationS + 600);
+  expect(result.options[0]!.plan.arriveS).toBeGreaterThan(30 * 60);
 });
 
 it('stays inside the travel-time budget and keeps a place for every stop', async () => {

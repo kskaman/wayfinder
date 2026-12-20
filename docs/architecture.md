@@ -274,6 +274,7 @@ A simulated drive, labelled as simulated and 10 times faster, shows the same beh
 | The model is slow, down, or gives unusable answers | After 10 seconds at most: their text is kept, and they choose places by hand. The rest of the app does not need AI |
 | One lookup fails | Nothing. The model tries again |
 | Maps are down | A clear message. Their text is kept, and the same request works later |
+| One of the compromises gets no route | The others. A message only if no route is left |
 | Location refused | They type a starting place |
 | No new route while driving | The old route stays, with a message. Retries are at least 10 seconds apart |
 | A change cannot be saved | A message, and the drive goes on with the old trip |
