@@ -339,7 +339,8 @@ computer in December 2026, so they are observations and not a guarantee.
   is shown before the user saves the trip.
 - TomTom does not report accessible parking, and has opening hours for some cities only. These often
   show as "not confirmed". A place is refused only if the provider says no, because otherwise nobody who
-  needs accessible parking could plan a trip.
+  needs accessible parking could plan a trip. Instead, they have to accept that it is not confirmed
+  before the trip can be saved or changed.
 - On the road, the longest detour counts from where the driver is, because the start is not stored.
 
 **Driving**

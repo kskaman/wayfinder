@@ -1,18 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  Coordinates,
-  DataSource,
-  DriveContext,
-  Itinerary,
-  ManualPlanRequest,
-  Place,
-  PlanCheck,
-  PlanOption,
-  PlanProgress,
-  PlanRequestBody,
-  PlanResponse,
-  SaveTripRequest,
-  Trip,
+import {
+  needsAcceptance,
+  type Coordinates,
+  type DataSource,
+  type DriveContext,
+  type Itinerary,
+  type ManualPlanRequest,
+  type Place,
+  type PlanCheck,
+  type PlanOption,
+  type PlanProgress,
+  type PlanRequestBody,
+  type PlanResponse,
+  type SaveTripRequest,
+  type Trip,
 } from '@wayfinder/shared';
 import { ConversationStore, type Conversation } from '../agent/conversation.js';
 import type { TripAgent } from '../agent/trip-agent.js';
@@ -125,11 +126,11 @@ export class PlanService {
   }
 
   /** Saves a plan the user has seen. Safe to repeat: the same plan is only saved once. */
-  async confirm(userId: string, { conversationId, planId }: SaveTripRequest): Promise<Trip> {
-    const saved = await tripModel.findByPlan(userId, planId);
+  async confirm(userId: string, request: SaveTripRequest): Promise<Trip> {
+    const saved = await tripModel.findByPlan(userId, request.planId);
     if (saved) return toTrip(saved);
 
-    const { plan, stops } = this.findOffer(userId, { conversationId, planId });
+    const { plan, stops } = this.findOffer(userId, request);
     const trip = await tripModel.create(userId, plan, [
       // Where the user was is not needed later, so it is not stored.
       { position: 0, kind: 'origin', label: 'Start' },
@@ -164,11 +165,20 @@ export class PlanService {
   }
 
   /** Only a plan from the latest answer can be confirmed, and only by the user it was made for. */
-  private findOffer(userId: string, { conversationId, planId }: SaveTripRequest) {
+  private findOffer(
+    userId: string,
+    { conversationId, planId, acceptsUnconfirmed }: SaveTripRequest,
+  ) {
     const conversation = this.conversations.find(userId, conversationId);
     const option = conversation?.offer?.options.find((offered) => offered.planId === planId);
     const settled = conversation?.settledTrips.get(planId);
     if (!conversation?.offer || !option || !settled) throw outOfDate();
+    if (!acceptsUnconfirmed && option.itinerary.checks.some(needsAcceptance)) {
+      throw new AppError(
+        'CONFLICT',
+        'Accessible parking that you need is not confirmed. Please accept that first.',
+      );
+    }
 
     const { arriveBy } = conversation.offer;
     const coordinatesExpireAt = new Date(Date.now() + PLACES_TTL_MS);

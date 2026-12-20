@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { PlanResponse, TripDetail, TripStatus } from '@wayfinder/shared';
+import type { PlanCheck, PlanResponse, TripDetail, TripStatus } from '@wayfinder/shared';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -43,7 +43,7 @@ const planStop = (label: string, location: typeof mall, minutes: number) => ({
 });
 const leg = { distanceM: 1500, durationS: 150 };
 const accepted = { conversationId: tripId, planId: '00000000-0000-4000-8000-000000000002' };
-const changedPlan: PlanResponse = {
+const planWith = (checks: PlanCheck[], planId = accepted.planId): PlanResponse => ({
   conversationId: accepted.conversationId,
   source: 'simulated',
   outcome: 'planned',
@@ -54,12 +54,12 @@ const changedPlan: PlanResponse = {
   runnerUp: null,
   options: [
     {
-      planId: accepted.planId,
+      planId,
       itinerary: {
         stops: [planStop('pharmacy', pharmacy, 15), planStop('mall', mall, 0)],
         drivingS: 300,
         distanceM: 3000,
-        checks: [],
+        checks,
       },
       route: {
         distanceM: 3000,
@@ -70,9 +70,10 @@ const changedPlan: PlanResponse = {
       },
     },
   ],
-};
+});
 
 let trip: TripDetail;
+let changedPlan: PlanResponse;
 let changeFails = false;
 let progressFails = false;
 /** While set, saving a change waits for it. */
@@ -88,6 +89,7 @@ HTMLDialogElement.prototype.showModal = function () {
 
 beforeEach(() => {
   trip = tripWith('confirmed', mall);
+  changedPlan = planWith([]);
   durationS = 300;
   sent = [];
   device = undefined;
@@ -269,6 +271,34 @@ it('changes the trip on the road only after the driver accepts it', async () => 
   expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
     '1pharmacy',
     '2mall',
+  ]);
+});
+
+it('changes nothing until the driver accepts that parking they need is not confirmed', async () => {
+  const parking = { constraint: 'accessible_parking', status: 'not_confirmed' } as const;
+  const checks: PlanCheck[] = [{ ...parking, strength: 'must', stopLabel: 'pharmacy' }];
+  const box = () =>
+    screen.getByRole<HTMLInputElement>('checkbox', { name: /not confirmed at pharmacy/ });
+  const isBlocked = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Use this trip' }).disabled;
+  changedPlan = planWith(checks);
+  await startDriving();
+  await addPharmacy();
+  expect(isBlocked()).toBe(true);
+  await userEvent.click(box());
+  expect(isBlocked()).toBe(false);
+
+  // The next answer can mean another pharmacy, so it has to be accepted again.
+  const planId = '00000000-0000-4000-8000-000000000003';
+  changedPlan = planWith(checks, planId);
+  await userEvent.type(screen.getByLabelText('What should change?'), 'Another one{Enter}');
+  await waitFor(() => expect(box().checked).toBe(false));
+  expect(isBlocked()).toBe(true);
+
+  await userEvent.click(box());
+  await press('Use this trip');
+  expect(bodiesTo(`/trips/${tripId}/plan`)).toEqual([
+    { ...accepted, planId, acceptsUnconfirmed: true },
   ]);
 });
 

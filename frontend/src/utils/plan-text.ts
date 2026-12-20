@@ -1,4 +1,11 @@
-import type { Itinerary, PlanCheck, PlanProgress, PlanResponse, Route } from '@wayfinder/shared';
+import {
+  needsAcceptance,
+  type Itinerary,
+  type PlanCheck,
+  type PlanProgress,
+  type PlanResponse,
+  type Route,
+} from '@wayfinder/shared';
 import { formatDuration } from './format';
 
 /**
@@ -66,6 +73,13 @@ export function listUnconfirmed({ checks }: Itinerary) {
     ...(parking.length ? [`Accessible parking: ${joinNames(parking)}`] : []),
     ...(hours.length ? [`Opening hours: ${joinNames(hours)}`] : []),
   ];
+}
+
+/** What the user has to accept before this plan can be used, if anything. */
+export function describeAcceptance({ checks }: Itinerary) {
+  const stops = checks.filter(needsAcceptance).map((check) => check.stopLabel ?? '');
+  if (stops.length === 0) return undefined;
+  return `I understand that accessible parking is not confirmed at ${joinNames(stops)}.`;
 }
 
 export function describeTraffic(traffic: Route['traffic']) {

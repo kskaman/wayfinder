@@ -324,6 +324,29 @@ describe('saving a trip', () => {
     await save().expect(404);
   });
 
+  it('waits until the user accepts that parking they need is not confirmed', async () => {
+    /** Nobody knows whether the pharmacy has accessible parking. */
+    const planPharmacy = async (accessibleParking: string) => {
+      const { agent, plan } = await setUp([
+        [geocode('the mall'), search('pharmacy')],
+        [propose('p1', { stops: [stop('pharmacy', ['p3'], { accessibleParking })] })],
+      ]);
+      const body = await plan('A pharmacy with accessible parking, then the mall');
+      if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
+      const { conversationId, options } = body;
+      return (extra: object = {}) =>
+        agent.post('/api/v1/trips').send({ conversationId, planId: options[0].planId, ...extra });
+    };
+    const save = await planPharmacy('must');
+    expect((await save().expect(409)).body.error.message).toContain('not confirmed');
+    await save({ acceptsUnconfirmed: false }).expect(409);
+    expect(await db.select().from(trips)).toHaveLength(0);
+    await save({ acceptsUnconfirmed: true }).expect(201);
+
+    const saveWish = await planPharmacy('prefer');
+    await saveWish().expect(201);
+  });
+
   it("does not save or show another user's plan", async () => {
     const { signIn, body, save } = await planTrip();
     await save().expect(201);
@@ -512,6 +535,8 @@ describe('changing a trip while driving it', () => {
       const accepted = {
         conversationId: changed.conversationId,
         planId: changed.options[0].planId,
+        // What was known about parking at the mall is not stored with the trip.
+        acceptsUnconfirmed: true,
       };
       return { changed, accepted };
     };
@@ -591,6 +616,18 @@ describe('changing a trip while driving it', () => {
     expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
     const positions = await db.select({ position: tripStops.position }).from(tripStops);
     expect(positions).toHaveLength(5);
+  });
+
+  it('also waits on the road until the user accepts that parking is not confirmed', async () => {
+    const { change, accept, labels } = await drive(
+      [search('pharmacy')],
+      [propose('p3', { stops: [stop('pharmacy', ['p4'], { accessibleParking: 'must' })] })],
+    );
+    const { accepted } = await change('A pharmacy instead. I need accessible parking there');
+    await accept({ ...accepted, acceptsUnconfirmed: undefined }).expect(409);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    await accept(accepted).expect(200);
+    expect(await labels()).toEqual(['Start', 'coffee', 'pharmacy', 'mall']);
   });
 
   it('answers a repeated accept the same way after the plan has moved on', async () => {

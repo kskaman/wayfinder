@@ -2,7 +2,9 @@ import type { Coordinates, DriveContext, PlanOption, SaveTripRequest } from '@wa
 import { useState } from 'react';
 import { usePlanner, type PlannerInput } from '../../hooks/usePlanner';
 import { ApiRequestError } from '../../services/api-client';
+import { describeAcceptance } from '../../utils/plan-text';
 import { SourceLabel } from '../places/SourceLabel';
+import { AcceptUnconfirmed } from '../plan/AcceptUnconfirmed';
 import { CompromisePicker } from '../plan/CompromisePicker';
 import { ItineraryCard } from '../plan/ItineraryCard';
 import { QuestionCard } from '../plan/QuestionCard';
@@ -34,6 +36,10 @@ export function ChangeTrip(props: ChangeTripProps) {
 
   const trip = response && response.outcome !== 'question' ? response : undefined;
   const option = trip?.options[selected];
+  /** Any other plan has to be accepted again, because it can use other places. */
+  const [acceptedPlan, setAcceptedPlan] = useState<string>();
+  const accepted = acceptedPlan !== undefined && acceptedPlan === option?.planId;
+  const toAccept = option && describeAcceptance(option.itinerary);
   const { error } = request;
   const aiIsDown = error instanceof ApiRequestError && error.code === 'AI_UNAVAILABLE';
 
@@ -70,13 +76,24 @@ export function ChangeTrip(props: ChangeTripProps) {
             showBroken={trip.outcome === 'planned'}
           />
           <SourceLabel source={trip.source} />
+          {toAccept && (
+            <AcceptUnconfirmed
+              text={toAccept}
+              accepted={accepted}
+              onChange={(isAccepted) => setAcceptedPlan(isAccepted ? option.planId : undefined)}
+            />
+          )}
           <Button
             variant="go"
             className="w-full"
-            disabled={request.isPending || isSaving}
+            disabled={request.isPending || isSaving || (toAccept !== undefined && !accepted)}
             onClick={() =>
               onAccept({
-                request: { conversationId: trip.conversationId, planId: option.planId },
+                request: {
+                  conversationId: trip.conversationId,
+                  planId: option.planId,
+                  ...(toAccept && { acceptsUnconfirmed: accepted }),
+                },
                 option,
                 arriveBy: trip.arriveBy,
               })

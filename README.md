@@ -112,7 +112,8 @@ a month. One planned trip usually uses two or three searches and one table.
 
 With TomTom, routes use current traffic. The app shows the delay, and draws slow parts of the route
 in red. TomTom does not report accessible parking, and has opening hours for some cities only.
-Anything missing is shown as not confirmed, never guessed.
+Anything missing is shown as not confirmed, never guessed. If you need accessible parking, you have to
+accept that before you can save the trip.
 
 TomTom's terms do not allow its results to be stored. The app keeps the places of a trip only while
 they are needed to drive it: until the trip ends, and never for more than a day. After that the

@@ -56,7 +56,7 @@ in the log.
 | `VALIDATION_ERROR` | 400 | The request does not match its schema. `details` says where, if it could be read |
 | `UNAUTHENTICATED` | 401 | No valid session |
 | `NOT_FOUND` | 404 | Missing, expired, or it belongs to someone else |
-| `CONFLICT` | 409 | Not possible in the trip's current status |
+| `CONFLICT` | 409 | Not possible in the trip's current status, or the user has to accept something first |
 | `NO_ROUTE` | 422 | No road connects the places |
 | `RATE_LIMITED` | 429 | Too many requests |
 | `MAPS_UNAVAILABLE` | 503 | The maps provider failed |
@@ -303,7 +303,7 @@ even if `visitedPlaceIds` leaves it out.
 }
 ```
 
-To accept the plan, send `PUT /trips/:tripId/plan` with its `conversationId` and `planId`.
+To accept the plan, send `PUT /trips/:tripId/plan` with the same fields as when [saving a trip](#trips).
 If one of the stops it replaces was marked as done in the meantime, the answer is `409`.
 
 ### By hand
@@ -337,6 +337,9 @@ POST /api/v1/trips
 
 Only the IDs are sent. The server saves its own copy of the plan, so the browser cannot change places or
 times on the way. Only a plan from the latest answer can be saved.
+
+If accessible parking is a `must` in the plan and its check says `not_confirmed`, the user has to accept
+that first. The request then also needs `"acceptsUnconfirmed": true`. Without it the answer is `409`.
 
 ```json
 {

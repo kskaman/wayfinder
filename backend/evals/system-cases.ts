@@ -60,6 +60,12 @@ export const SYSTEM_CASES: SystemCase[] = [
     test: 'keeps the compromises that work when the route of another one fails',
   },
   {
+    topic: 'Missing data',
+    situation: 'The user needs accessible parking, and nobody can confirm it',
+    expected: 'The trip is saved only after the user accepts that',
+    test: 'saving a trip waits until the user accepts that parking they need is not confirmed',
+  },
+  {
     topic: 'Change while driving',
     situation: 'The driver adds a pharmacy after one stop was already visited',
     expected: 'Only the stops ahead change, and only after the driver accepts',

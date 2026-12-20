@@ -135,12 +135,51 @@ it('shows the plan with what is not confirmed, and saves only after confirmation
   expect(screen.getByText(/Simulated data/)).toBeTruthy();
   expect(sent).toHaveLength(1);
 
-  await userEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+  // The user needs that parking, so a notice alone is not enough.
+  const buttons = [/Save for later/, /Start trip now/].map((name) =>
+    screen.getByRole<HTMLButtonElement>('button', { name }),
+  );
+  expect(buttons.map((button) => button.disabled)).toEqual([true, true]);
+  await userEvent.click(
+    screen.getByRole('checkbox', { name: /accessible parking is not confirmed at mall/ }),
+  );
+  expect(buttons.map((button) => button.disabled)).toEqual([false, false]);
+
+  await userEvent.click(buttons[0]!);
   expect(await screen.findByText(/Trip saved/)).toBeTruthy();
   expect(sent[1]).toEqual({
     path: '/trips',
-    body: { conversationId: uuid(1), planId: uuid(2) },
+    body: { conversationId: uuid(1), planId: uuid(2), acceptsUnconfirmed: true },
   });
+});
+
+it('asks again what is not confirmed for another compromise, but not for another road', async () => {
+  const must = { strength: 'must', stopLabel: 'mall' } as const;
+  const parking: PlanCheck = { ...must, constraint: 'accessible_parking', status: 'not_confirmed' };
+  const late: PlanCheck = { ...must, constraint: 'arrive_by', status: 'not_met', overByS: 1800 };
+  const skipsGas: PlanCheck = { ...must, constraint: 'visit', status: 'not_met', stopLabel: 'gas' };
+  const box = () => screen.findByRole<HTMLInputElement>('checkbox', { name: /at mall/ });
+  const isBlocked = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Start trip now' }).disabled;
+
+  const compromises = [option(uuid(2), [late, parking]), option(uuid(3), [skipsGas, parking])];
+  await ask(
+    'Too much at once',
+    Response.json({ ...solved, outcome: 'conflict', cannotVerify: [], options: compromises }),
+    Response.json({ ...planned, options: [option(uuid(4), [parking]), option(uuid(5), [parking])] }),
+  );
+  await userEvent.click(await box());
+  expect(isBlocked()).toBe(false);
+  await userEvent.click(screen.getByRole('radio', { name: /Leaves out gas/ }));
+  expect((await box()).checked).toBe(false);
+  expect(isBlocked()).toBe(true);
+
+  await userEvent.type(screen.getByLabelText('Change this trip'), 'Skip gas{Enter}');
+  const otherRoad = await screen.findByRole('radio', { name: /Route 2/ });
+  await userEvent.click(await box());
+  await userEvent.click(otherRoad);
+  expect((await box()).checked).toBe(true);
+  expect(isBlocked()).toBe(false);
 });
 
 it('offers other roads to the same stops, and starts the trip on the one picked', async () => {

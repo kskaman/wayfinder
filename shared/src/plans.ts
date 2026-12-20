@@ -84,6 +84,10 @@ export const planCheckSchema = z.object({
 });
 export type PlanCheck = z.infer<typeof planCheckSchema>;
 
+/** The user needs this and nobody can confirm it, so a notice alone is not enough. */
+export const needsAcceptance = ({ constraint, strength, status }: PlanCheck) =>
+  constraint === 'accessible_parking' && strength === 'must' && status === 'not_confirmed';
+
 export const itinerarySchema = z.object({
   stops: z.array(
     z.object({

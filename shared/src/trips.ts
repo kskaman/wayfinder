@@ -59,6 +59,8 @@ export type TripListResponse = z.infer<typeof tripListResponseSchema>;
 export const saveTripRequestSchema = z.strictObject({
   conversationId: z.uuid(),
   planId: z.uuid(),
+  /** Only needed when a check of the plan `needsAcceptance`. */
+  acceptsUnconfirmed: z.boolean().optional(),
 });
 export type SaveTripRequest = z.infer<typeof saveTripRequestSchema>;
 

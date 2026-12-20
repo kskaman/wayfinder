@@ -1,10 +1,13 @@
 import type { PlanOption, SaveTripRequest } from '@wayfinder/shared';
 import { Navigation } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useSaveTrip } from '../../hooks/useTrips';
+import { describeAcceptance } from '../../utils/plan-text';
 import type { Start } from '../location/StartPoint';
 import { Button, ButtonLink } from '../ui/Button';
 import { Notice } from '../ui/Notice';
+import { AcceptUnconfirmed } from './AcceptUnconfirmed';
 
 type SaveTripProps = {
   request: SaveTripRequest;
@@ -28,10 +31,14 @@ const BAR = 'sticky bottom-0 -mx-1 space-y-3 bg-panel px-1 py-3';
 
 /** Nothing is stored until one of these is pressed. Starting a trip saves it first. */
 export function SaveTrip(props: SaveTripProps) {
-  const { request, start, planned, keepToRoute, disabled } = props;
+  const { start, planned, keepToRoute, disabled } = props;
   const state: DriveLinkState = { start, planned, keepToRoute };
   const save = useSaveTrip();
   const navigate = useNavigate();
+  const [accepted, setAccepted] = useState(false);
+  const toAccept = describeAcceptance(planned.itinerary);
+  const isBlocked = disabled || save.isPending || (toAccept !== undefined && !accepted);
+  const request = { ...props.request, ...(toAccept && { acceptsUnconfirmed: accepted }) };
 
   const startNow = () =>
     save.mutate(request, {
@@ -60,15 +67,14 @@ export function SaveTrip(props: SaveTripProps) {
   }
   return (
     <div className={BAR}>
+      {toAccept && (
+        <AcceptUnconfirmed text={toAccept} accepted={accepted} onChange={setAccepted} />
+      )}
       <div className="flex gap-2 *:flex-1">
-        <Button
-          variant="secondary"
-          disabled={disabled || save.isPending}
-          onClick={() => save.mutate(request)}
-        >
+        <Button variant="secondary" disabled={isBlocked} onClick={() => save.mutate(request)}>
           {save.isPending ? 'Saving…' : 'Save for later'}
         </Button>
-        <Button variant="go" disabled={disabled || save.isPending} onClick={startNow}>
+        <Button variant="go" disabled={isBlocked} onClick={startNow}>
           <Navigation aria-hidden="true" />
           Start trip now
         </Button>
