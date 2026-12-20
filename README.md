@@ -93,7 +93,9 @@ You need Node.js 22.12 or later, pnpm 10 and Docker.
 
 3. Open <http://localhost:5180>.
 
-The app starts with simulated places, clearly labelled, and needs no API keys.
+Without API keys, the app uses made-up places and routes, clearly labelled. It then has no map, and you
+choose the places by hand instead of describing the trip. Driving and history still work. For the map,
+real places and planning by text, add the keys described under [Maps](#maps) and [AI](#ai).
 
 ### Maps
 
