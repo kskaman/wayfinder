@@ -44,8 +44,9 @@ export class TripPlannerService {
   constructor(private readonly directions: DirectionsService) {}
 
   /**
-   * Plans with typical travel times, then checks the winner against current traffic. If
-   * traffic breaks a "must", it plans once more with every time slowed down to match.
+   * Plans with estimated travel times, then checks the winner on its real route. Over very
+   * long distances the estimates do not include current traffic. So if the route breaks a
+   * "must", it plans once more with every time slowed down to match.
    */
   async plan(request: PlanRequest): Promise<PlanResult> {
     const { origin, destination } = request;
@@ -57,7 +58,7 @@ export class TripPlannerService {
       MAX_PLACES,
     );
     const places = waypoints.flatMap((waypoint) => waypoint.candidates);
-    const typical = await this.getTravelTimes(origin, places, destination.place);
+    const estimated = await this.getTravelTimes(origin, places, destination.place);
     const problem = toProblem({ ...request, waypoints });
     const locations = new Map(
       [...places, destination.place].map((place) => [place.placeId, place.location]),
@@ -68,9 +69,9 @@ export class TripPlannerService {
       ...plan.stops.map((stop) => locations.get(stop.placeId)!),
     ];
     const slowdownOf = (plan: Plan, route: Route) =>
-      route.durationS / Math.max(1, typicalDrivingS(plan, typical));
+      route.durationS / Math.max(1, estimatedDrivingS(plan, estimated));
     const onRoute = (plan: Plan, route: Route, slowdown = slowdownOf(plan, route)): RoutedPlan => ({
-      plan: recheck(problem, plan, route.legs, slowDown(typical, slowdown)),
+      plan: recheck(problem, plan, route.legs, slowDown(estimated, slowdown)),
       route,
     });
 
@@ -78,7 +79,7 @@ export class TripPlannerService {
     let optionsCompared = 0;
     let option: RoutedPlan | undefined;
     for (let attempt = 0; attempt < MAX_ROUTE_ATTEMPTS; attempt++) {
-      const result = optimize(problem, slowDown(typical, slowdown));
+      const result = optimize(problem, slowDown(estimated, slowdown));
       if (result.outcome === 'unreachable') throw noRoute();
       optionsCompared = result.optionsCompared;
 
@@ -88,7 +89,11 @@ export class TripPlannerService {
             onRoute(plan, await this.directions.computeRoute(pointsOf(plan))),
           ),
         );
-        return { outcome: 'conflict', options, optionsCompared };
+        // On its real route, one of them may fit after all. Then it is a plan.
+        const fitting = options.find(keepsMusts);
+        return fitting
+          ? { outcome: 'planned', options: [fitting], runnerUp: null, optionsCompared }
+          : { outcome: 'conflict', options, optionsCompared };
       }
       const { plan, runnerUp } = result;
       const [best, ...others] = await this.directions.computeRoutes(pointsOf(plan));
@@ -122,11 +127,11 @@ export class TripPlannerService {
 
 const keepsMusts = ({ plan }: RoutedPlan) => brokenMusts(plan).length === 0;
 
-function typicalDrivingS(plan: Plan, typical: TravelTimes) {
+function estimatedDrivingS(plan: Plan, estimated: TravelTimes) {
   const placeIds = [ORIGIN, ...plan.stops.map((stop) => stop.placeId)];
   return placeIds
     .slice(1)
-    .reduce((total, placeId, i) => total + typical(placeIds[i]!, placeId)!.durationS, 0);
+    .reduce((total, placeId, i) => total + estimated(placeIds[i]!, placeId)!.durationS, 0);
 }
 
 const slowDown =

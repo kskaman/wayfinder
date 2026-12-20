@@ -238,8 +238,10 @@ network calls. It receives candidate places and a table of travel times, and the
 4. If every plan breaks a must, offers up to three compromises, such as "arrive 12 minutes late" or
    "skip the coffee".
 
-The winner gets a real route with current traffic, and every limit is checked again. If traffic breaks
-one, the trip is planned once more with slower times.
+The table uses current traffic. Only when places are more than 350 km apart does it hold typical times,
+because TomTom does not promise live ones for a larger area. Either way, the winner gets a real route,
+and every limit is checked again. If the route breaks one, the trip is planned once more with slower
+times. Compromises get real routes too, and one that turns out to fit becomes the plan.
 
 The explanations on screen are built from these results, not written by the model.
 
@@ -327,6 +329,8 @@ computer in December 2026, so they are observations and not a guarantee.
 
 - To limit cost, a plan compares at most four candidate places in total. They are chosen by
   straight-line distance, so a slightly better place can be missed.
+- When places are more than 350 km apart, they are compared with typical travel times. The plan is still
+  checked against current traffic, but a better choice can be missed.
 - Budget, fuel or charging type, and choosing between fastest, fewest stops or scenic are not
   supported.
 - Only trips that start now, with up to four stops before the destination.

@@ -7,6 +7,7 @@ import {
 } from '@wayfinder/shared';
 import { z } from 'zod';
 import { MAPS_TIMEOUT_MS, MAX_PLACE_RESULTS, MAX_ROUTE_CHOICES } from '../../config/constants.js';
+import { straightLineM } from '../../utils/geo.js';
 import { fromLocalTime } from '../../utils/local-time.js';
 import type { MapsProvider } from './maps-provider.js';
 import { toGrid, toRoute } from './route-utils.js';
@@ -14,6 +15,12 @@ import { toGrid, toRoute } from './route-utils.js';
 const SEARCH_URL = 'https://api.tomtom.com/search/2/search';
 const ROUTE_URL = 'https://api.tomtom.com/routing/1/calculateRoute';
 const MATRIX_URL = 'https://api.tomtom.com/routing/matrix/2';
+
+/**
+ * TomTom promises live travel times only for places that fit in a square of 400 km. Places
+ * that are all less than 350 km apart always do.
+ */
+const MAX_LIVE_DISTANCE_M = 350_000;
 
 /** A wall-clock time at the place, such as { date: "2026-12-18", hour: 8, minute: 0 }. */
 const timeSchema = z.object({ date: z.iso.date(), hour: z.number(), minute: z.number() });
@@ -226,6 +233,10 @@ export class TomTomMapsProvider implements MapsProvider {
   async computeTravelTimes(from: Coordinates[], to: Coordinates[]) {
     const url = new URL(MATRIX_URL);
     url.searchParams.set('key', this.apiKey);
+    const places = [...from, ...to];
+    const isLive = places.every((a) =>
+      places.every((b) => straightLineM(a, b) < MAX_LIVE_DISTANCE_M),
+    );
 
     const response = await this.fetchFn(url, {
       method: 'POST',
@@ -233,10 +244,9 @@ export class TomTomMapsProvider implements MapsProvider {
       body: JSON.stringify({
         origins: from.map(toPoint),
         destinations: to.map(toPoint),
-        // With any other options TomTom refuses trips longer than about 400 km.
         options: {
-          departAt: 'any',
-          traffic: 'historical',
+          departAt: isLive ? 'now' : 'any',
+          traffic: isLive ? 'live' : 'historical',
           routeType: 'fastest',
           travelMode: 'car',
         },

@@ -27,15 +27,15 @@ const request = (extra: Partial<PlanRequest> = {}): PlanRequest => ({
   ...extra,
 });
 
-/** Simulated maps whose live routes are slower than its typical travel times. */
-class SlowTrafficMaps extends SimulatedMapsProvider {
+/** Simulated maps whose real routes take this many times as long as it estimated. */
+class LiveTrafficMaps extends SimulatedMapsProvider {
   constructor(private readonly factor: number) {
     super();
   }
   override async computeRoute(points: Coordinates[], roads?: Coordinates[][]) {
     const route = (await super.computeRoute(points, roads))!;
-    const slower = (leg: RouteLeg) => ({ ...leg, durationS: leg.durationS * this.factor });
-    return { ...route, ...slower(route), legs: route.legs.map(slower) };
+    const adjust = (leg: RouteLeg) => ({ ...leg, durationS: leg.durationS * this.factor });
+    return { ...route, ...adjust(route), legs: route.legs.map(adjust) };
   }
 }
 
@@ -77,15 +77,26 @@ it('notices when live traffic breaks a deadline that typical times would meet', 
   const body = request({ arriveBy: { time: minutesLater(30), strength: 'must' } });
   expect((await plan(new SimulatedMapsProvider(), body)).outcome).toBe('planned');
 
-  const result = await plan(new SlowTrafficMaps(2), body);
+  const result = await plan(new LiveTrafficMaps(2), body);
   if (result.outcome !== 'conflict') throw new Error('Expected a conflict');
   expect(result.options[0]!.plan.arriveS).toBeGreaterThan(30 * 60);
+});
+
+it('notices when light traffic meets a deadline that typical times would miss', async () => {
+  // Almost 25 minutes at typical times, and less than 23 on the real route.
+  const body = request({ arriveBy: { time: minutesLater(24), strength: 'must' } });
+  expect((await plan(new SimulatedMapsProvider(), body)).outcome).toBe('conflict');
+
+  const result = await plan(new LiveTrafficMaps(0.85), body);
+  if (result.outcome !== 'planned') throw new Error('Expected a plan');
+  expect(result.options[0].plan.stops.map((stop) => stop.placeId)).toEqual(['fuel', 'mall']);
+  expect(result.options[0].plan.arriveS).toBeLessThan(24 * 60);
 });
 
 it('drops an optional stop when live traffic makes the deadline tight', async () => {
   const body = request({ arriveBy: { time: minutesLater(32), strength: 'must' } });
   body.waypoints[0]!.strength = 'prefer';
-  const result = await plan(new SlowTrafficMaps(2), body);
+  const result = await plan(new LiveTrafficMaps(2), body);
   if (result.outcome !== 'planned') throw new Error('Expected a plan');
   expect(result.options[0].plan.stops.map((stop) => stop.placeId)).toEqual(['mall']);
   expect(result.options[0].route.legs).toHaveLength(1);
@@ -93,7 +104,7 @@ it('drops an optional stop when live traffic makes the deadline tight', async ()
 
 it('gives every compromise a real route with live traffic', async () => {
   const result = await plan(
-    new SlowTrafficMaps(1.2),
+    new LiveTrafficMaps(1.2),
     request({ arriveBy: { time: minutesLater(20), strength: 'must' } }),
   );
   if (result.outcome !== 'conflict') throw new Error('Expected a conflict');

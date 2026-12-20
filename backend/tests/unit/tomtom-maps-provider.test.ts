@@ -212,6 +212,18 @@ describe('travel times', () => {
     ]);
   });
 
+  it('uses current traffic, except when places are too far apart for it', async () => {
+    const optionsFor = async (destination: { lat: number; lng: number }) => {
+      const fetchFn = respondWith({ data: [cell(0, 0, summary)] });
+      await new TomTomMapsProvider('key', fetchFn).computeTravelTimes([points[0]!], [destination]);
+      return JSON.parse(String(fetchFn.mock.calls[0]![1]!.body)).options;
+    };
+    const acrossTown = await optionsFor(points[1]!);
+    expect(acrossTown).toMatchObject({ departAt: 'now', traffic: 'live' });
+    const acrossTheIsland = await optionsFor({ lat: 47.6, lng: -59.1 });
+    expect(acrossTheIsland).toMatchObject({ departAt: 'any', traffic: 'historical' });
+  });
+
   it('does not report a failed or missing calculation as unreachable', async () => {
     await expect(
       travelTimes([cell(0, 0, summary), cell(1, 0, failed('CELL_TIMEOUT'))]),

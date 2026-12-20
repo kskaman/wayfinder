@@ -28,8 +28,9 @@ export interface MapsProvider {
   computeRoutes(points: Coordinates[]): Promise<Route[]>;
 
   /**
-   * Typical driving time for every from/to pair, read as result[from][to]. Meant for
-   * comparing options cheaply, so it ignores current traffic. null means unreachable.
+   * Driving time for every from/to pair, read as result[from][to]. Meant for comparing
+   * options cheaply. It uses current traffic where the provider has it, and typical times
+   * elsewhere. null means unreachable.
    */
   computeTravelTimes(from: Coordinates[], to: Coordinates[]): Promise<(RouteLeg | null)[][]>;
 }
