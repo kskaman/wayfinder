@@ -116,12 +116,14 @@ test('starts a trip straight from the plan, and saves it once', async ({ page, s
   await askFor(page, url, 'Take me to the mall within 90 minutes, and stop for gas');
   // In view without scrolling, on a phone too.
   await expect(page.getByRole('button', { name: 'Start trip now' })).toBeInViewport({ ratio: 1 });
-  expect((await (await page.request.get(`${url}/api/v1/trips`)).json()).trips).toEqual([]);
+  const readTrips = async () =>
+    (await (await page.request.get(`${url}/api/v1/trips`)).json()).trips;
+  expect(await readTrips()).toEqual([]);
 
   await press(page, 'Start trip now');
   await expect(page.getByText('Next stop')).toBeVisible();
-  const { trips } = await (await page.request.get(`${url}/api/v1/trips`)).json();
-  expect(trips).toMatchObject([{ status: 'active' }]);
+  // The drive is on screen at once, so the server may hear about it a moment later.
+  await expect.poll(readTrips).toMatchObject([{ status: 'active' }]);
 });
 
 test('drives the road that the user picked, until the trip is opened from the history', async ({

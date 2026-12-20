@@ -170,7 +170,7 @@ pnpm e2e         # needs the database and Google Chrome; run it after pnpm test,
 
 These are free, and GitHub Actions runs them on every push.
 
-`pnpm e2e` opens the built page in Chrome, on a desktop and a phone screen, and goes through eight
+`pnpm e2e` opens the built page in Chrome, on a desktop and a phone screen, and goes through eleven
 whole journeys: choosing between two malls, a deadline that cannot be met, adding a stop while
 driving, planted instructions, an AI or maps outage, and more. Each test starts its own copy of the
 app with made-up maps and AI replies, so it needs no keys.

@@ -244,8 +244,9 @@ ${table(['Case', 'Topic', 'Situation', 'Expected', 'Actual', 'Result'], systemRo
 
 ## Part 3: whole journeys in Chrome
 
-Each one runs on a desktop and a phone screen, with the real page, API and database. Maps and AI
-replies are made up, and the tests fail if the page contacts any other server.
+Each one runs on a desktop and a phone screen, with the real page, API and database. The sheet over
+the map is tested only on a phone screen, because wide screens do not have it. Maps and AI replies are
+made up, and the tests fail if the page contacts any other server.
 
 ${table(
   ['Case', 'Journey', 'Result'],

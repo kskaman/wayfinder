@@ -92,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 39 of the 224 automated tests (224 pass). They use scripted replies instead of a real model,
+These are 41 of the 226 automated tests (226 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -103,52 +103,58 @@ so they are free and run on every code change.
 | S4 | Route changes | One stray GPS reading, then a weak signal | No new route is requested | As expected | Pass |
 | S5 | Route changes | No new route can be found after a wrong turn | The old route stays, and the app waits before it tries again | As expected | Pass |
 | S6 | Route changes | Live traffic breaks a deadline that looked fine | The app notices before it shows the plan | As expected | Pass |
-| S7 | Change while driving | The driver adds a pharmacy after one stop was already visited | Only the stops ahead change, and only after the driver accepts | As expected | Pass |
-| S8 | Change while driving | The trip had a deadline and needed accessible parking | The model is told every need again, and what was already visited | As expected | Pass |
-| S9 | Change while driving | An accepted change cannot be saved | The app says so, and the drive goes on with the old trip | As expected | Pass |
-| S10 | Model timeout | The model never answers | The app stops waiting and reports that the AI is unavailable | As expected | Pass |
-| S11 | Model timeout | The AI fails while the user is planning | The text is kept, and the user can choose places by hand | As expected | Pass |
-| S12 | Malformed output | The model gives coordinates where a place ref belongs | Refused with a reason, and the model may try again | As expected | Pass |
-| S13 | Malformed output | The reply is cut off halfway through a tool call | Nothing in it is run | As expected | Pass |
-| S14 | Malformed output | The maps provider sends data in the wrong format | Refused instead of passed on | As expected | Pass |
-| S15 | Hallucination attempt | The model proposes a place that no lookup returned | Refused, because only refs that the app handed out are accepted | As expected | Pass |
-| S16 | Adversarial | The model obeys a planted instruction and calls a tool that does not exist | Nothing runs, and the trip is planned as asked | As expected | Pass |
-| S17 | Adversarial | The user taps a place whose name contains an instruction | The model receives our own ref, never the name as if the user had said it | As expected | Pass |
-| S18 | Adversarial | The model asks for twenty lookups at once | Only eight run, which limits the cost | As expected | Pass |
-| S19 | Adversarial | A user tries to open another user's trip | The app answers that it does not exist | As expected | Pass |
-| S20 | Adversarial | The API tries to change a database table | The database refuses | As expected | Pass |
-| S21 | Repeated request | Confirm is pressed several times at once | One trip is saved | As expected | Pass |
-| S22 | Privacy | A trip is planned and saved | The start location and the message are not stored | As expected | Pass |
-| S23 | Privacy | A trip ends | Its exact places are deleted, and only words such as "gas" stay in the history | As expected | Pass |
-| S24 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
-| S25 | Privacy | Saving a trip fails in the database, and the error quotes the trip | The log gets the error code, without the label, the coordinates or any ID | As expected | Pass |
-| S26 | Privacy | A user's 30-day session ends | The user, their session and their trips are deleted, and other users keep theirs | As expected | Pass |
-| S27 | Stops that are done | The driver reaches a stop and marks it done | It is saved before the drive goes on, and the question is asked once | As expected | Pass |
-| S28 | Stops that are done | The driver leaves a stop without answering | The stop is marked as done | As expected | Pass |
-| S29 | Stops that are done | The phone asks for a change, but leaves out a stop that is done | The server leaves that stop out of the new plan | As expected | Pass |
-| S30 | Stops that are done | A change is accepted after one of its stops was done | Refused, so the stop does not appear twice | As expected | Pass |
-| S31 | Other routes | A plan can be driven by more than one road | Each road is offered with its own times, past the same stops | As expected | Pass |
-| S32 | Other routes | Another road would miss the deadline or make the detour too long | That road is not offered | As expected | Pass |
-| S33 | Other routes | Travel times are checked again after the driver picked a slower road | The drive keeps to the picked road | As expected | Pass |
-| S34 | Other routes | The driver leaves the picked road | The drive takes the best route from there | As expected | Pass |
-| S35 | Waiting for the AI | Planning takes a few seconds | The page names each step when the server starts it | As expected | Pass |
-| S36 | Waiting for the AI | The AI fails halfway, after steps were already shown | The error is shown without its reason, and the text is kept | As expected | Pass |
-| S37 | Location | The device reports a problem first and finds the location a moment later | No error is shown, and the trip starts at the location found | As expected | Pass |
-| S38 | Map failure | The map breaks while the page is open | Only the map is replaced by a message, and the trip goes on | As expected | Pass |
-| S39 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
+| S7 | Impossible deadline | A deadline looks impossible at typical times, but traffic is light | The trip is planned, because current traffic decides | As expected | Pass |
+| S8 | Impossible deadline | The app compares which stops fit before a deadline | It uses current traffic, or typical times when places are too far apart for that | As expected | Pass |
+| S9 | Change while driving | The driver adds a pharmacy after one stop was already visited | Only the stops ahead change, and only after the driver accepts | As expected | Pass |
+| S10 | Change while driving | The trip had a deadline and needed accessible parking | The model is told every need again, and what was already visited | As expected | Pass |
+| S11 | Change while driving | An accepted change cannot be saved | The app says so, and the drive goes on with the old trip | As expected | Pass |
+| S12 | Model timeout | The model never answers | The app stops waiting and reports that the AI is unavailable | As expected | Pass |
+| S13 | Model timeout | The AI fails while the user is planning | The text is kept, and the user can choose places by hand | As expected | Pass |
+| S14 | Malformed output | The model gives coordinates where a place ref belongs | Refused with a reason, and the model may try again | As expected | Pass |
+| S15 | Malformed output | The reply is cut off halfway through a tool call | Nothing in it is run | As expected | Pass |
+| S16 | Malformed output | The maps provider sends data in the wrong format | Refused instead of passed on | As expected | Pass |
+| S17 | Hallucination attempt | The model proposes a place that no lookup returned | Refused, because only refs that the app handed out are accepted | As expected | Pass |
+| S18 | Adversarial | The model obeys a planted instruction and calls a tool that does not exist | Nothing runs, and the trip is planned as asked | As expected | Pass |
+| S19 | Adversarial | The user taps a place whose name contains an instruction | The model receives our own ref, never the name as if the user had said it | As expected | Pass |
+| S20 | Adversarial | The model asks for twenty lookups at once | Only eight run, which limits the cost | As expected | Pass |
+| S21 | Adversarial | A user tries to open another user's trip | The app answers that it does not exist | As expected | Pass |
+| S22 | Adversarial | The API tries to change a database table | The database refuses | As expected | Pass |
+| S23 | Repeated request | Confirm is pressed several times at once | One trip is saved | As expected | Pass |
+| S24 | Privacy | A trip is planned and saved | The start location and the message are not stored | As expected | Pass |
+| S25 | Privacy | A trip ends | Its exact places are deleted, and only words such as "gas" stay in the history | As expected | Pass |
+| S26 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
+| S27 | Privacy | Saving a trip fails in the database, and the error quotes the trip | The log gets the error code, without the label, the coordinates or any ID | As expected | Pass |
+| S28 | Privacy | A user's 30-day session ends | The user, their session and their trips are deleted, and other users keep theirs | As expected | Pass |
+| S29 | Stops that are done | The driver reaches a stop and marks it done | It is saved before the drive goes on, and the question is asked once | As expected | Pass |
+| S30 | Stops that are done | The driver leaves a stop without answering | The stop is marked as done | As expected | Pass |
+| S31 | Stops that are done | The phone asks for a change, but leaves out a stop that is done | The server leaves that stop out of the new plan | As expected | Pass |
+| S32 | Stops that are done | A change is accepted after one of its stops was done | Refused, so the stop does not appear twice | As expected | Pass |
+| S33 | Other routes | A plan can be driven by more than one road | Each road is offered with its own times, past the same stops | As expected | Pass |
+| S34 | Other routes | Another road would miss the deadline or make the detour too long | That road is not offered | As expected | Pass |
+| S35 | Other routes | Travel times are checked again after the driver picked a slower road | The drive keeps to the picked road | As expected | Pass |
+| S36 | Other routes | The driver leaves the picked road | The drive takes the best route from there | As expected | Pass |
+| S37 | Waiting for the AI | Planning takes a few seconds | The page names each step when the server starts it | As expected | Pass |
+| S38 | Waiting for the AI | The AI fails halfway, after steps were already shown | The error is shown, and the text is kept | As expected | Pass |
+| S39 | Location | The device reports a problem first and finds the location a moment later | No error is shown, and the trip starts at the location found | As expected | Pass |
+| S40 | Map failure | The map breaks while the page is open | Only the map is replaced by a message, and the trip goes on | As expected | Pass |
+| S41 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
 
 ## Part 3: whole journeys in Chrome
 
-Each one runs on a desktop and a phone screen, with the real page, API and database. Maps and AI
-replies are made up, and the tests fail if the page contacts any other server.
+Each one runs on a desktop and a phone screen, with the real page, API and database. The sheet over
+the map is tested only on a phone screen, because wide screens do not have it. Maps and AI replies are
+made up, and the tests fail if the page contacts any other server.
 
 | Case | Journey | Result |
 | --- | --- | --- |
 | E1 | Adds a pharmacy on the road, keeps the deadline, and drives to the end | Pass |
 | E2 | Finds a new route after a wrong turn in a simulated drive | Pass |
-| E3 | Never shows one user's trips to another | Pass |
-| E4 | Asks which mall, plans only the chosen one, and deletes the trip on request | Pass |
-| E5 | Explains a conflict and saves the compromise the user picks | Pass |
-| E6 | Shows planted text as plain text, and an obedient model gets nowhere | Pass |
-| E7 | Keeps the request when the AI never answers, and plans by hand without location | Pass |
-| E8 | Says so when maps are down, and the same request works once they are back | Pass |
+| E3 | Starts a trip straight from the plan, and saves it once | Pass |
+| E4 | Drives the road that the user picked, until the trip is opened from the history | Pass |
+| E5 | Never shows one user's trips to another | Pass |
+| E6 | Asks which mall, plans only the chosen one, and deletes the trip on request | Pass |
+| E7 | Shows more of the map when the sheet is pulled down, and less again | Pass |
+| E8 | Explains a conflict and saves the compromise the user picks | Pass |
+| E9 | Shows planted text as plain text, and an obedient model gets nowhere | Pass |
+| E10 | Keeps the request when the AI never answers, and plans by hand without location | Pass |
+| E11 | Says so when maps are down, and the same request works once they are back | Pass |
