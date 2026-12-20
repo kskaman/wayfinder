@@ -1,7 +1,7 @@
 # Security and privacy
 
-Wayfinder collects little, stores less, and treats everything from outside as untrusted: the browser,
-the model, and the text in map data. Where each piece runs is shown in the
+Wayfinder collects little and stores even less. It treats everything that comes from outside as
+untrusted: the browser, the model, and the text in map data. Where each piece runs is shown in the
 [architecture diagram](architecture.md#system-overview).
 
 ## Data collected

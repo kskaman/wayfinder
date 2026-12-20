@@ -1,9 +1,8 @@
 # Architecture and AI design
 
 Wayfinder turns a sentence such as "Take me to the mall, stop for fuel, and get me there before
-4:30" into a checked, multi-stop route. One rule shapes the whole design:
-
-> **The model proposes. Ordinary code decides, calculates and saves.**
+4:30" into a checked, multi-stop route. The whole design follows one rule: the model only proposes,
+and ordinary code decides, calculates and saves.
 
 The model reads the request and picks from real search results. It never supplies a coordinate, a
 travel time or an arrival time, and nothing is saved until the user presses a button.
@@ -348,7 +347,7 @@ computer in December 2026, so they are observations and not a guarantee.
 
 - Tested with simulated drives and browser tests, not yet in a moving car.
 - No voice, and no spoken or turn-by-turn directions. TomTom's terms require a separate agreement for
-  the latter. It follows the trip only while the page is open.
+  turn-by-turn directions. The app follows the trip only while the page is open.
 
 **Running it**
 

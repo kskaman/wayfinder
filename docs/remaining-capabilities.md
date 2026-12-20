@@ -12,8 +12,8 @@ confirms.
 **Flow.** Speech to text → the existing plan request → text to speech. Voice would be another way to
 send the same message, so every check, limit and confirmation stays as it is.
 
-- A speech service transcribes while the driver talks and detects when they stop. Speaking again
-  interrupts the app's voice at once and cancels the running request.
+- A speech service turns speech into text while the driver talks, and notices when they stop.
+  Speaking again interrupts the app's voice at once and cancels the running request.
 - The app reads a short summary built from the checked plan, such as "Pharmacy added. You still arrive
   by 4:20. Accept?" The model does not write it.
 - "Yes" counts as confirmation only while a question is open. Unclear speech is repeated back instead
@@ -31,8 +31,8 @@ stored and used for later trips.
 - The `preferences` table already exists, with a key, value and must/prefer strength per user. Nothing
   writes to it yet.
 - Keys come from a fixed list, such as `avoid_tolls`, `fuel_type`, `accessible_parking` and
-  `saved_place`. The app cannot store free-form guesses about a person, and it never infers one from
-  behaviour.
+  `saved_place`. The app cannot store free-form guesses about a person, and it never works one out
+  from their behaviour.
 - Code picks the preferences that matter for a trip. Fuel type is sent only if the trip has a fuel
   stop.
 - The conversation stays separate: it lives in memory for two hours at most, and nothing moves from there
@@ -91,8 +91,8 @@ confirmation.
 
 ## H. Local knowledge with sources
 
-**Flow.** Question → search curated notes → answer from the passages found, with sources → or "I don't
-know".
+**Flow.** Question → search a small set of checked notes → answer from the passages found, with
+sources → or "I don't know".
 
 - A `knowledge_passages` table in the existing PostgreSQL database: text, source, link, date checked
   and place. PostgreSQL's text search is enough for a small collection.

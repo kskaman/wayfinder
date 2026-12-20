@@ -65,7 +65,8 @@ and labels above facts 12 px capitals with an icon.
 Motion shows where something went, and nothing moves only to look lively.
 
 - The car glides along the road from one position to the next, so it never hops or cuts a corner.
-- The map glides to a new view in 0.7 seconds. From far away it jumps, because the way is not loaded.
+- The map glides to a new view in 0.7 seconds. From far away it jumps instead, because the map in
+  between is not loaded.
 - With "reduce motion" switched on, the map stays flat with north up, and nothing glides or breathes.
 
 ## Left out of the reference on purpose

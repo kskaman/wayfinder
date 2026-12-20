@@ -8,8 +8,8 @@ This file is written by `pnpm eval:report` from saved results. Please do not edi
 
 ## How part 1 works
 
-- **The model is real. The city is not.** Places, travel times and the clock (Friday 14:00) are
-  fixed and made up, so a failure is the model's and not caused by traffic. Maps cost nothing here.
+- **A real model in a made-up city.** Places, travel times and the clock (Friday 14:00) are fixed
+  and made up, so a failure is the model's and not caused by traffic. Maps cost nothing here.
 - **Code decides what passes.** It compares the stops, their order, the deadline and the offered
   choices. No second AI judges the answers.
 - **Unseen cases** were written before any model ran them, and were not used to improve the prompt.

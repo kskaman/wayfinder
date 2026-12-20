@@ -3,7 +3,7 @@
 Wayfinder is a navigation app that plans multi-stop trips from plain language. Ask for something
 like "Take me to the mall, stop for fuel, and get me there before 4:30 pm", and it finds real places, plans the route, and updates the plan as things change.
 
-The AI model only interprets the request and proposes steps. The server checks and runs every step and does all the calculations, so places, routes and travel times always come from a maps provider and never from the model.
+The AI model only works out what you are asking for and suggests the steps. The server checks and runs every step and does all the calculations, so places, routes and travel times always come from a maps provider, never from the model.
 
 ## Features
 
@@ -33,6 +33,7 @@ Both are labelled on screen. Automated tests never call a paid service.
 | [Database](docs/database.md)                             | Tables and their rules                                                          |
 | [Test cases and results](docs/test-cases.md)             | AI evaluation, system cases and browser journeys                                |
 | [Remaining capabilities](docs/remaining-capabilities.md) | Designs for voice, memory, predictions, disruptions, photos and local knowledge |
+| [Engineering journey](docs/engineering-journey.md)       | How I built it: decisions, testing by hand, and the fixes I chose               |
 
 ## Stack
 
@@ -136,14 +137,14 @@ five minutes for new travel times. The position is never stored.
 
 A plan shows up to three routes past the same stops. Tap one in the list or on the map. The drive keeps
 to it until you leave it, and then takes the best route. A route that would miss your deadline is not
-offered. The choice belongs to starting the trip from the plan, so a trip opened from the history takes
-the best route at that time.
+offered. The choice only counts when you start the trip from the plan. A trip opened from the history
+takes the best route at that time.
 
 The map follows the car and turns with it. Move the map to look around, and press **Re-centre** to go
 back. It also goes back by itself after ten seconds.
 
-**Start trip** begins the drive at once. To try it at a desk, press **Simulate this drive** there. The
-simulated car can take a wrong turn, and nothing it does is saved with the trip.
+**Start trip** begins the drive at once. To try it at a desk, press **Simulate this drive** on the
+drive screen. The simulated car can take a wrong turn, and nothing it does is saved with the trip.
 
 At each stop the app asks you to mark it done and continue. If you just drive away, it is marked for
 you. A stop that is done is never planned again, and the drive goes on from there if you close the page.
@@ -210,6 +211,27 @@ pnpm eval:report                                           # free, writes docs/t
 pnpm ai:stats                                              # speed, errors and cost in real use
 ```
 
-## AI coding tools
+## How I built it
 
-Built with help from Claude Code and the Impeccable design skill.
+I built Wayfinder between December 18 and 20, 2026, using Claude Code as my primary coding assistant.
+Claude Code generated most of the implementation, tests and documentation. I was responsible for
+defining the scope, directing development, reviewing architectural decisions, configuring external
+integrations, conducting manual testing and prioritizing corrections.
+
+The decisions I would point to first:
+
+- I kept the scope to capabilities A, B, I and J so they would work reliably, and left C to H as
+  designs.
+- I moved from Google Maps to TomTom after Places and Routes kept answering 403, with the provider
+  behind an adapter.
+- I set two data rules: only one trip can be in progress, and expired sessions are cleaned up once a
+  day.
+- I considered raising the AI timeout to 20–30 seconds, but 95% of real answers came within 7.5
+  seconds. I kept 10 seconds and added live progress updates instead.
+- Testing by hand, I found six problems the automated tests had missed, from a blank screen during a
+  drive to a map that reloaded on every button.
+- From a grading against the brief and two independent reviews, I chose five fixes, such as keeping
+  the other compromises when one route fails.
+
+The full story, with the commit for each change, is in the
+[engineering journey](docs/engineering-journey.md).
