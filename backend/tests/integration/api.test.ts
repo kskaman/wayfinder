@@ -133,6 +133,16 @@ describe('place search', () => {
     const { body } = await search().expect(429);
     expect(body.error.code).toBe('RATE_LIMITED');
   });
+
+  it('counts each device on its own when a proxy on this computer names it', async () => {
+    const { agent } = await signIn();
+    // Tailscale Serve passes on requests from a phone like this.
+    const searchFrom = (device: string) =>
+      agent.post('/api/v1/places/search').set('X-Forwarded-For', device).send({ query: 'mall' });
+    for (let i = 0; i < MAPS_RATE_LIMIT.limit; i++) await searchFrom('100.64.0.1').expect(200);
+    await searchFrom('100.64.0.1').expect(429);
+    await searchFrom('100.64.0.2').expect(200);
+  });
 });
 
 describe('directions', () => {

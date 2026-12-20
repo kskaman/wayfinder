@@ -40,8 +40,12 @@ trips.
 | Anthropic | The user's words, local time, names and addresses of places found, distance in whole kilometres, the current trip | Coordinates, user or session ID |
 | TomTom, from the server | Search words written by the model or the user, coordinates of the start and stops, position when a route is requested while driving, and the roads to keep to if the driver picked some | User or session ID, the conversation |
 | TomTom, from the browser | Map tile requests, which show the visitor's IP address and the area viewed. With location allowed, that is the area around the user as soon as the app opens | Trips or messages |
+| Tailscale, only if the app is opened on a phone through it | The names of the user's devices. The computer's name also appears in a public log of HTTPS certificates | What is sent, which is encrypted between the phone and the computer |
 
 If a user types their own address, it is part of their words and reaches Anthropic.
+
+Through Tailscale, every request also carries the user's Tailscale login and name. The app does not
+read or log them.
 
 Anthropic [deletes API inputs and outputs within 30 days](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data),
 with exceptions such as content flagged for breaking its usage policy, and
@@ -129,6 +133,6 @@ These are acceptable for a local demonstration, and would need work before a pub
   access to it, but the trips stay in the database until the session ends.
 - The API sends strict security headers, but the page is served by the development server without a
   content security policy.
-- Rate limits are kept in memory. Behind a proxy, every visitor would share one limit until the proxy
-  is configured as trusted.
+- Rate limits are kept in memory. Only proxies on the same computer are trusted to name the device
+  that sent a request, so behind a proxy elsewhere every visitor would share one limit.
 - Nobody outside the project has reviewed the security.

@@ -14,6 +14,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5180,
       strictPort: true,
+      // A phone can open the app through Tailscale Serve, which keeps its own address. See the README.
+      allowedHosts: ['.ts.net'],
       // Same origin for page and API, so the session cookie works without CORS.
       proxy: { '/api': `http://127.0.0.1:${PORT}` },
     },

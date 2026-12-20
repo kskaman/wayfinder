@@ -92,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 45 of the 238 automated tests (238 pass). They use scripted replies instead of a real model,
+These are 45 of the 239 automated tests (239 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |

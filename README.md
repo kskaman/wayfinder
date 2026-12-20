@@ -155,6 +155,25 @@ out of the saved trip.
 Wayfinder follows the trip only while the page is open, and shows the route without spoken or
 turn-by-turn directions. Browsers allow location only on `localhost` or over HTTPS.
 
+### On your phone
+
+For a real drive, open the app on your phone while it runs on your computer, through
+[Tailscale Serve](https://tailscale.com/kb/1312/serve). Only your own devices can reach it, and it
+uses HTTPS, which phones need before they share their location.
+
+1. Install Tailscale on the computer and the phone, and sign in to the same account on both.
+2. Start the app with `pnpm dev --host 127.0.0.1`. Tailscale forwards only to that address, and plain
+   `pnpm dev` may listen on another one.
+3. Run `tailscale serve --bg 5180`. If HTTPS is not turned on for your devices yet, it shows a link
+   to turn it on.
+4. On the phone, open the address it prints, such as `https://laptop.tail1234.ts.net`.
+
+If your TomTom browser key allows only `http://localhost:5180`, add this address to it, or the map stays
+empty. The address contains the computer's name, which also appears in a public log of HTTPS
+certificates, so rename the computer in Tailscale first if the name is private.
+
+The computer has to stay on and awake while you drive. `tailscale serve reset` stops sharing.
+
 ### AI
 
 Put a Claude API key in `ANTHROPIC_API_KEY` to plan trips from a sentence. Without one, the rest of

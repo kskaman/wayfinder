@@ -27,6 +27,9 @@ export function createApp({ maps, ai }: Providers) {
   const plans = new PlanService(agent, new TripPlannerService(directions), places, maps.source);
 
   const app = express();
+  // Requests arrive through proxies on this computer: the page's server, and Tailscale Serve for a
+  // phone. They name the device that sent a request, so each device gets its own rate limit.
+  app.set('trust proxy', 'loopback');
 
   app.use(requestLogger);
   app.use(helmet());

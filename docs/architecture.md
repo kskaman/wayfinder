@@ -60,7 +60,8 @@ flowchart LR
 Each outlined group is a trust boundary. Anything that crosses into the API is checked against a schema first:
 requests from the browser, tool calls from the model, and responses from TomTom.
 
-In development the page and API run on one computer over `http://localhost`.
+In development the page and API run on one computer over `http://localhost`. A phone can open them
+over HTTPS through Tailscale Serve, which only the user's own devices can reach.
 
 ## From a sentence to a saved trip
 
