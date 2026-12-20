@@ -337,7 +337,9 @@ computer in December 2026, so they are observations and not a guarantee.
 - A very long drive, such as to another province, is planned without a special warning. The travel time
   is shown before the user saves the trip.
 - TomTom does not report accessible parking, and has opening hours for some cities only. These often
-  show as "not confirmed".
+  show as "not confirmed". A place is refused only if the provider says no, because otherwise nobody who
+  needs accessible parking could plan a trip.
+- On the road, the longest detour counts from where the driver is, because the start is not stored.
 
 **Driving**
 

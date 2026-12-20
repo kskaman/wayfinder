@@ -55,6 +55,9 @@ export const trips = pgTable(
     status: tripStatus('status').notNull(),
     arriveBy: timestamp('arrive_by', { withTimezone: true }),
     arriveByStrength: preferenceStrength('arrive_by_strength').notNull().default('must'),
+    /** The longest detour the user accepts, so that a change while driving does not lose it. */
+    maxDetourMinutes: integer('max_detour_minutes'),
+    maxDetourStrength: preferenceStrength('max_detour_strength').notNull().default('must'),
     /** The plan this came from. Unique, so confirming a plan twice saves one trip. */
     planId: uuid('plan_id').unique(),
     createdAt: createdAt(),

@@ -61,7 +61,7 @@ export const SYSTEM_CASES: SystemCase[] = [
   },
   {
     topic: 'Change while driving',
-    situation: 'The trip had a deadline and needed accessible parking',
+    situation: 'The trip had a deadline, a longest detour and needed accessible parking',
     expected: 'The model is told every need again, and what was already visited',
     test: 'changing a trip while driving it tells the model what is left, with every need the user had',
   },

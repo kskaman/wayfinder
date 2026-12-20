@@ -187,7 +187,13 @@ export class PlanService {
         coordinatesExpireAt,
       };
     });
-    const plan = { planId, arriveBy, arriveByStrength: settled.arriveBy?.strength };
+    const plan = {
+      planId,
+      arriveBy,
+      arriveByStrength: settled.arriveBy?.strength,
+      maxDetourMinutes: settled.maxDetour?.minutes ?? null,
+      maxDetourStrength: settled.maxDetour?.strength,
+    };
     return { conversation, plan, stops };
   }
 

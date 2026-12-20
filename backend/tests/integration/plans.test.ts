@@ -479,7 +479,7 @@ describe('driving a saved trip', () => {
 });
 
 describe('changing a trip while driving it', () => {
-  /** Coffee, gas and the mall, saved and started. The deadline and accessible parking are needs. */
+  /** Coffee, gas and the mall, saved and started, with every kind of limit. */
   async function drive(...replies: ConstructorParameters<typeof ScriptedAi>[0]) {
     const context = await setUp([
       [geocode('the mall'), search('gas'), search('coffee')],
@@ -488,6 +488,7 @@ describe('changing a trip while driving it', () => {
           destination: { ref: 'p1', label: 'mall', accessibleParking: 'must' },
           stops: [stop('coffee', ['p4']), stop('gas', ['p3'], { optional: true })],
           order: [{ before: 'coffee', after: 'gas', strength: 'must' }],
+          maxDetour: { minutes: 30, strength: 'prefer' },
           ...inMinutes(120),
         }),
       ],
@@ -568,6 +569,7 @@ describe('changing a trip while driving it', () => {
       stops: [{ label: 'gas', optional: true, visitMinutes: 15 }],
       order: [],
       arriveBy: { time: expect.stringMatching(/^\d\d:\d\d$/), strength: 'must' },
+      maxDetour: { minutes: 30, strength: 'prefer' },
     });
     expect(JSON.stringify(knownPlaces)).not.toMatch(/"lat"|47\.\d\d/);
     expect(trip.arriveBy).not.toBeNull();

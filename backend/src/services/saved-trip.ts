@@ -77,7 +77,10 @@ export function resumeTrip(
       minutesFromNow: null,
       strength: trip.arriveByStrength,
     },
-    maxDetour: null,
+    maxDetour:
+      trip.maxDetourMinutes === null
+        ? null
+        : { minutes: trip.maxDetourMinutes, strength: trip.maxDetourStrength },
     cannotVerify: [],
   };
 }

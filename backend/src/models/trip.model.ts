@@ -5,9 +5,10 @@ import { db } from '../db/client.js';
 import { trips, tripStops, users } from '../db/schema.js';
 
 type NewStop = Omit<typeof tripStops.$inferInsert, 'tripId'>;
-type NewPlan = Pick<typeof trips.$inferInsert, 'arriveBy' | 'arriveByStrength'> & {
-  planId: string;
-};
+type NewPlan = Pick<
+  typeof trips.$inferInsert,
+  'arriveBy' | 'arriveByStrength' | 'maxDetourMinutes' | 'maxDetourStrength'
+> & { planId: string };
 
 /** Everything that came from the maps provider. The user's own labels stay. */
 const NO_PLACE = {

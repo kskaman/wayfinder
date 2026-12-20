@@ -106,7 +106,7 @@ so they are free and run on every code change.
 | S7 | Impossible deadline | A deadline looks impossible at typical times, but traffic is light | The trip is planned, because current traffic decides | As expected | Pass |
 | S8 | Impossible deadline | The app compares which stops fit before a deadline | It uses current traffic, or typical times when places are too far apart for that | As expected | Pass |
 | S9 | Change while driving | The driver adds a pharmacy after one stop was already visited | Only the stops ahead change, and only after the driver accepts | As expected | Pass |
-| S10 | Change while driving | The trip had a deadline and needed accessible parking | The model is told every need again, and what was already visited | As expected | Pass |
+| S10 | Change while driving | The trip had a deadline, a longest detour and needed accessible parking | The model is told every need again, and what was already visited | As expected | Pass |
 | S11 | Change while driving | An accepted change cannot be saved | The app says so, and the drive goes on with the old trip | As expected | Pass |
 | S12 | Model timeout | The model never answers | The app stops waiting and reports that the AI is unavailable | As expected | Pass |
 | S13 | Model timeout | The AI fails while the user is planning | The text is kept, and the user can choose places by hand | As expected | Pass |

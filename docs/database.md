@@ -30,6 +30,8 @@ erDiagram
     trip_status status
     timestamptz arrive_by
     preference_strength arrive_by_strength
+    integer max_detour_minutes
+    preference_strength max_detour_strength
     uuid plan_id UK
     timestamptz created_at
     timestamptz updated_at
