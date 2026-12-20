@@ -101,7 +101,8 @@ sequenceDiagram
 
 A change works the same way. The current trip goes back to the model, which proposes the whole trip
 again with only that change. While driving, stops already visited are locked, and the saved trip
-changes only after the driver accepts.
+changes only after the driver accepts. The model is told to keep the deadline, but the server does not
+rely on that: a change that makes the deadline later, or drops it, needs its own tick from the driver.
 
 At each stop the app asks the driver to mark it done. That is stored with the stop, so the server leaves
 it out of every later change, and refuses a change that was planned before the stop was done.
@@ -222,8 +223,9 @@ Mall” and “gas station”", "Choosing the places", "Comparing routes and tra
 step as a line of the same response when it starts, so nothing is guessed from a timer.
 
 The brief asks for an AI timeout of 10 seconds with a fallback to choosing places by hand. The limit
-stays there instead of going up to 20 or 30 seconds, because a longer wait would save very few requests:
-95% of real AI answers came within 7.5 seconds.
+stays there instead of going up to 20 or 30 seconds, because a longer wait would save very few requests.
+In the evaluation, 95% of answers came within 5.6 seconds and the slowest took 7.5. In real use during
+development, 95% came within 7.5 seconds. See [speed and cost](#speed-and-cost).
 
 ## Choosing the route
 
@@ -250,7 +252,8 @@ The explanations on screen are built from these results, not written by the mode
 The browser measures progress along the route, notices arrivals and calculates new arrival times. It
 asks the server for a route only at the start, after leaving the route (three readings in a row more
 than 40 m away), after a change, and about every five minutes for new traffic. The position is not
-stored.
+stored. Arrival times count from the current time, not from the last position: a parked phone may
+report nothing new for minutes, but the deadline still comes closer.
 
 If the driver picked another road than the best one, the drive keeps to it. Each request for new times
 sends those roads along, and TomTom calculates the same route again in current traffic. Leaving them
@@ -279,6 +282,7 @@ A simulated drive, labelled as simulated and 10 times faster, shows the same beh
 | No new route while driving | The old route stays, with a message. Retries are at least 10 seconds apart |
 | A change cannot be saved | A message, and the drive goes on with the old trip |
 | Save pressed twice, or a lost reply | One trip is saved |
+| An old save or accept repeated after a change on the road | The trip stays as it is now |
 
 Each row has an automated test. See [test cases](test-cases.md).
 
@@ -287,13 +291,13 @@ Each row has an automated test. See [test cases](test-cases.md).
 | Measured | Time (middle / 95%) | Cost |
 | --- | --- | --- |
 | Evaluation, 105 messages, made-up maps | 3.8 s / 5.6 s | $0.013 per case |
-| Real use during development, 33 messages, AI only | 4.6 s / 7.5 s | $0.030 per message |
+| Real use during development, 68 messages to December 20, AI only (`pnpm ai:stats`) | 4.3 s / 7.5 s | $0.023 per message |
 | One place search at TomTom | 0.3 s / 0.6–0.8 s | Free plan |
 
 - Real use costs more for two reasons. Claude's cache lasts about five minutes, so a single request
   often pays full price, and some of these messages were sent before the cache was added.
 - A message usually takes two calls: one to look places up, one to propose.
-- One of 59 real calls hit the time limit.
+- 2 of 129 real calls hit the time limit.
 - Claude prepares a new tool schema on first use. This took 11.2 s before the server warmed it up at
   start, and 1.4 s after.
 - A plan usually uses two or three TomTom searches, one travel-time table and one route. The free plan

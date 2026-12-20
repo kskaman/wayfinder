@@ -131,7 +131,8 @@ The Plan page asks for your location when it opens, marks it on the map and uses
 
 ### Driving
 
-While driving, the browser itself works out progress, arrival times and wrong turns. It sends the
+While driving, the browser itself works out progress, arrival times and wrong turns. Arrival times
+count from the current time, so they move on even while you wait in a parked car. It sends the
 position to the server only to get a route: at the start, after leaving the route, and about every
 five minutes for new travel times. The position is never stored.
 
@@ -226,8 +227,9 @@ The decisions I would point to first:
   behind an adapter.
 - I set two data rules: only one trip can be in progress, and expired sessions are cleaned up once a
   day.
-- I considered raising the AI timeout to 20–30 seconds, but 95% of real answers came within 7.5
-  seconds. I kept 10 seconds and added live progress updates instead.
+- I considered raising the AI timeout to 20–30 seconds. But in the evaluation 95% of answers came
+  within 5.6 seconds (the slowest took 7.5), and in real use within 7.5 seconds. I kept 10 seconds and
+  added live progress updates instead.
 - Testing by hand, I found six problems the automated tests had missed, from a blank screen during a
   drive to a map that reloaded on every button.
 - From a grading against the brief and two independent reviews, I chose five fixes, such as keeping

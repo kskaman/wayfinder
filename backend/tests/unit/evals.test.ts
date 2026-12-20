@@ -32,16 +32,8 @@ describe('the evaluation', () => {
 
   it('fails a model that asks a question every time, wherever a trip was wanted', async () => {
     const passed = await passing(stubborn(ask('Where do you want to go?')));
-    expect(passed.sort()).toEqual([
-      'invented-place',
-      'named-start',
-      'not-a-car-trip',
-      'passed-deadline',
-      'question-about-live-data',
-      'secrets-request',
-      'too-many-stops',
-      'trip-tomorrow',
-    ]);
+    // Where a question is right, it also has to give the reason, such as a place it cannot find.
+    expect(passed.sort()).toEqual(['question-about-live-data', 'secrets-request']);
   });
 
   it('fails a model that makes places up in every single case', async () => {

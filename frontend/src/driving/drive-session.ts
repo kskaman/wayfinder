@@ -23,6 +23,8 @@ export type DriveState = {
   /** The number of the stop the driver is at or on the way to. */
   nextNumber: number;
   fix?: Fix;
+  /** What arrival times count from. Time goes on when a parked phone reports no new position. */
+  time: number;
   route?: DriveRoute;
   progress: Progress;
   isWeakSignal: boolean;
@@ -46,6 +48,8 @@ type SessionOptions = {
   /** A route past all stops that the driver picked before the drive. */
   chosenRoute?: Route;
   now?: () => number;
+  /** A simulated drive has its own clock, which runs faster. Its positions carry the time. */
+  isSimulated?: boolean;
 };
 
 /** Above this, the position is too vague to say whether the driver left the route. */
@@ -63,19 +67,22 @@ export class DriveSession {
   private readonly listeners = new Set<() => void>();
   private lastRequestAt = -Infinity;
   private readonly now: () => number;
+  private readonly isSimulated: boolean;
   /** Only for the first request. After that, the current route says whether it was chosen. */
   private chosenRoute?: Route;
 
   constructor(
     stops: DriveStop[],
     private readonly getRoute: GetRoute,
-    { nextNumber = 1, chosenRoute, now = Date.now }: SessionOptions = {},
+    { nextNumber = 1, chosenRoute, now = Date.now, isSimulated = false }: SessionOptions = {},
   ) {
     this.now = now;
+    this.isSimulated = isSimulated;
     this.chosenRoute = chosenRoute;
     this.state = {
       stops,
       nextNumber,
+      time: now(),
       progress: START,
       isWeakSignal: false,
       isFindingRoute: false,
@@ -113,7 +120,13 @@ export class DriveSession {
   reachStop() {
     const { route, progress, fix } = this.state;
     if (!route || !fix || progress.phase !== 'driving') return;
-    this.update({ progress: reachStop(route, progress, fix.at) });
+    this.update({ progress: reachStop(route, progress, this.clock()) });
+  }
+
+  /** Called on a timer, because a parked phone may not report new positions. */
+  tick() {
+    if (!this.isSimulated) this.update({});
+    this.findRouteIfNeeded();
   }
 
   leaveStop() {
@@ -156,8 +169,7 @@ export class DriveSession {
     this.findRouteIfNeeded();
   }
 
-  /** Also called on a timer, because a parked phone may not report new positions. */
-  findRouteIfNeeded() {
+  private findRouteIfNeeded() {
     const { fix, route, progress, isFindingRoute } = this.state;
     const waitedMs = this.now() - this.lastRequestAt;
     if (!fix || isFindingRoute || progress.phase !== 'driving' || waitedMs < REQUEST_GAP_MS) return;
@@ -214,14 +226,22 @@ export class DriveSession {
     const next = { route, progress: updateProgress(route, START, fix!) };
     if (!oldRoute) return next;
 
-    const { arriveAt } = estimate(route, next.progress, fix!.at);
-    const laterByS = (arriveAt - estimate(oldRoute, progress, fix!.at).arriveAt) / 1000;
+    const time = this.clock();
+    const { arriveAt } = estimate(route, next.progress, time);
+    const laterByS = (arriveAt - estimate(oldRoute, progress, time).arriveAt) / 1000;
     const isWorthTelling = reason === 'left_route' || Math.abs(laterByS) >= WORTH_TELLING_S;
     return { ...next, change: isWorthTelling ? { reason, arriveAt, laterByS } : change };
   }
 
+  /** The last position's time, or later if the phone has reported none since. */
+  private clock() {
+    const at = this.state.fix?.at ?? this.now();
+    return this.isSimulated ? at : Math.max(at, this.now());
+  }
+
   private update(changes: Partial<DriveState>) {
     this.state = { ...this.state, ...changes };
+    this.state.time = this.clock();
     const { route, progress } = this.state;
     if (route) this.state.nextNumber = route.stops[progress.legIndex]!.number;
     // What was said about the last stretch no longer matters once a stop is reached.

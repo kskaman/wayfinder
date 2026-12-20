@@ -18,6 +18,12 @@ export const SYSTEM_CASES: SystemCase[] = [
     test: 'explains what to do when location is refused',
   },
   {
+    topic: 'Starting place',
+    situation: 'The user names where the trip starts, such as "from the airport"',
+    expected: 'The start shown, the map and the drive use that place, like the route does',
+    test: 'shows the start the user named, and starts the trip there',
+  },
+  {
     topic: 'Route changes',
     situation: 'The driver takes a wrong turn',
     expected: 'A new route from the current position to the stops that are left',
@@ -76,6 +82,12 @@ export const SYSTEM_CASES: SystemCase[] = [
     situation: 'The trip had a deadline, a longest detour and needed accessible parking',
     expected: 'The model is told every need again, and what was already visited',
     test: 'changing a trip while driving it tells the model what is left, with every need the user had',
+  },
+  {
+    topic: 'Change while driving',
+    situation: 'The model counts "within 90 minutes" again from now, or leaves the deadline out',
+    expected: 'The change is used only after the driver accepts the later deadline, or none',
+    test: 'changing a trip while driving it waits until the driver accepts a later deadline, or none',
   },
   {
     topic: 'Change while driving',
@@ -166,6 +178,12 @@ export const SYSTEM_CASES: SystemCase[] = [
     situation: 'Confirm is pressed several times at once',
     expected: 'One trip is saved',
     test: 'saving a trip saves one trip however often, or at once, it is confirmed',
+  },
+  {
+    topic: 'Repeated request',
+    situation: 'The phone repeats an old save or accept after the trip has changed',
+    expected: 'The trip stays as it is now, and no second trip is saved',
+    test: 'changing a trip while driving it ignores a repeated save or accept that arrives after the trip has changed',
   },
   {
     topic: 'Privacy',
@@ -262,6 +280,12 @@ export const SYSTEM_CASES: SystemCase[] = [
     situation: 'The device reports a problem first and finds the location a moment later',
     expected: 'No error is shown, and the trip starts at the location found',
     test: 'shows no error when the device finds the location after a first problem',
+  },
+  {
+    topic: 'Location',
+    situation: 'The trip starts, but the car stays parked and the phone reports no new position',
+    expected: 'Arrival times and the deadline count on from the current time',
+    test: 'keeps counting while the phone reports no new position',
   },
   {
     topic: 'Map failure',

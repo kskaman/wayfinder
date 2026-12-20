@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  movesDeadlineLater,
   needsAcceptance,
   type Coordinates,
   type DataSource,
@@ -129,13 +130,20 @@ export class PlanService {
   async confirm(userId: string, request: SaveTripRequest): Promise<Trip> {
     const saved = await tripModel.findByPlan(userId, request.planId);
     if (saved) return toTrip(saved);
+    const changedTripId = this.savedTo(userId, request);
+    if (changedTripId) {
+      const changed = await tripModel.findById(userId, changedTripId);
+      if (!changed) throw outOfDate();
+      return toTrip(changed);
+    }
 
-    const { plan, stops } = this.findOffer(userId, request);
+    const { conversation, plan, stops } = this.findOffer(userId, request);
     const trip = await tripModel.create(userId, plan, [
       // Where the user was is not needed later, so it is not stored.
       { position: 0, kind: 'origin', label: 'Start' },
       ...stops.map((stop, i) => ({ ...stop, position: i + 1 })),
     ]);
+    conversation.savedPlans.set(request.planId, trip.id);
     return toTrip(trip);
   }
 
@@ -143,10 +151,19 @@ export class PlanService {
   async confirmChange(userId: string, tripId: string, request: SaveTripRequest): Promise<Trip> {
     const trip = await tripModel.findById(userId, tripId);
     if (!trip) throw tripNotFound();
-    if (trip.planId === request.planId) return toTrip(trip);
+    // A late repeat must not undo a change that came after it.
+    if (trip.planId === request.planId || this.savedTo(userId, request) === tripId) {
+      return toTrip(trip);
+    }
 
     const { conversation, plan, stops } = this.findOffer(userId, request);
     if (conversation.drive?.tripId !== tripId) throw outOfDate();
+    if (!request.acceptsNewDeadline && movesDeadlineLater(trip.arriveBy, plan.arriveBy)) {
+      throw new AppError(
+        'CONFLICT',
+        'This change moves your arrival deadline later, or removes it. Please accept that first.',
+      );
+    }
     const visited = conversation.drive.visitedLabels.length;
     await tripModel.replaceStops(
       userId,
@@ -161,7 +178,13 @@ export class PlanService {
         'A trip can only change while it is being driven, and only in stops that are not done.',
       );
     }
+    conversation.savedPlans.set(request.planId, tripId);
     return toTrip(changed);
+  }
+
+  /** The trip a plan is already in. Repeating a save or an accept must never apply it again. */
+  private savedTo(userId: string, { conversationId, planId }: SaveTripRequest) {
+    return this.conversations.find(userId, conversationId)?.savedPlans.get(planId);
   }
 
   /** Only a plan from the latest answer can be confirmed, and only by the user it was made for. */
@@ -301,6 +324,7 @@ export class PlanService {
     const common = {
       conversationId: conversation.id,
       source: this.source,
+      startPlace: proposal.startRef ? conversation.find(proposal.startRef)! : null,
       departAt: departAt.toISOString(),
       arriveBy: deadline?.toISOString() ?? null,
       optionsCompared: result.optionsCompared,

@@ -161,6 +161,7 @@ export function ActiveDrive(props: ActiveDriveProps) {
         <ChangeTrip
           position={fix.location}
           drive={{ tripId: trip.id, visitedPlaceIds: visited.map((stop) => stop.placeId), basedOn }}
+          arriveBy={arriveBy}
           isSaving={changeTrip.isPending}
           saveError={changeTrip.error?.message}
           onAccept={accept}

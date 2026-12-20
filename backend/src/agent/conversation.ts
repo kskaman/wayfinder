@@ -18,6 +18,8 @@ export class Conversation {
   offer: Offer | null = null;
   /** Every plan that was shown, as the trip it would become. */
   readonly settledTrips = new Map<string, TripProposal>();
+  /** Plans already in a trip, with its ID. A changed trip keeps only the ID of its latest plan. */
+  readonly savedPlans = new Map<string, string>();
   /** Set while the trip is being driven. */
   drive: (DriveContext & { visitedLabels: string[] }) | null = null;
 

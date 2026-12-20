@@ -56,7 +56,13 @@ export function PlanPage() {
 
   const trip = response && response.outcome !== 'question' ? response : undefined;
   const option = trip?.options[selected];
-  const points = useMemo(() => listPoints(start, option), [start, option]);
+  /** Where the plan on screen starts. The user can name another place, such as the airport. */
+  const tripStart = useMemo((): Start | undefined => {
+    if (!trip?.startPlace) return start;
+    const place = trip.startPlace;
+    return { title: place.name, location: place.location, place, source: trip.source };
+  }, [trip, start]);
+  const points = useMemo(() => listPoints(tripStart, option), [tripStart, option]);
   const otherRoutes = useMemo(() => {
     if (trip?.outcome !== 'planned') return undefined;
     return trip.options
@@ -138,7 +144,7 @@ export function PlanPage() {
             // Another road is still the same trip, so it must not be saved twice.
             key={trip.outcome === 'planned' ? trip.options[0].planId : option.planId}
             disabled={request.isPending}
-            start={start}
+            start={tripStart}
             planned={option}
             keepToRoute={trip.outcome === 'planned' && selected > 0}
             request={{ conversationId: trip.conversationId, planId: option.planId }}
@@ -154,7 +160,7 @@ export function PlanPage() {
           Start
         </h2>
         <StartPoint
-          start={start}
+          start={tripStart}
           geolocation={geolocation}
           onSelectPlace={(place, source) => setStartPlace({ place, source })}
           onClear={() => {

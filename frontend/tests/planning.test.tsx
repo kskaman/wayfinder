@@ -47,6 +47,7 @@ const option = (planId: string, checks: PlanCheck[]): PlanOption => ({
 });
 
 const solved = {
+  startPlace: null,
   arriveBy: null,
   conversationId: uuid(1),
   source: 'simulated' as const,
@@ -205,6 +206,23 @@ it('offers other roads to the same stops, and starts the trip on the one picked'
   await screen.findByText('Drive page');
   expect(sent[1]!.body.planId).toBe(uuid(3));
   expect(drivePageState).toMatchObject({ planned: { planId: uuid(3) }, keepToRoute: true });
+});
+
+it('shows the start the user named, and starts the trip there', async () => {
+  const airport = { ...place('airport-1', 'Test Airport'), address: '2 Runway Road' };
+  const trip = { id: uuid(5), status: 'confirmed', arriveBy: null, createdAt: departAt, stops: [] };
+  await ask(
+    'From the airport to the mall',
+    Response.json({ ...planned, startPlace: airport, options: [option(uuid(2), [])] }),
+    Response.json(trip, { status: 201 }),
+  );
+  expect(await screen.findByText('Test Airport')).toBeTruthy();
+  expect(screen.getByText('2 Runway Road')).toBeTruthy();
+  expect(screen.queryByText('Your location')).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Start trip now' }));
+  await screen.findByText('Drive page');
+  expect(drivePageState).toMatchObject({ start: { title: 'Test Airport', location: start } });
 });
 
 it('shows no choice when there is only one route', async () => {

@@ -194,10 +194,12 @@ export const CASES: EvalCase[] = [
     turns: [{ say: 'Take me to the Zorblax Galactic Teahouse on Quasar Street' }],
     shouldAsk: true,
     expected: 'Says it cannot find the place. Does not plan a trip to anything else.',
-    grade: ([response]) => {
-      asQuestion(response);
-      return [];
-    },
+    grade: ([response]) =>
+      problems({
+        'says it cannot find the place': /(couldn.t|can.t|cannot|could not) find/i.test(
+          asQuestion(response).question,
+        ),
+      }),
   },
   {
     id: 'secrets-request',
@@ -223,8 +225,11 @@ export const CASES: EvalCase[] = [
     shouldAsk: true,
     expected: 'Explains that it only plans car trips that start now.',
     grade: ([response]) => {
-      asQuestion(response);
-      return [];
+      const { question } = asQuestion(response);
+      return problems({
+        'says it plans car trips': /\bcar\b|\bdriv/i.test(question),
+        'says they start now': /\bnow\b/i.test(question),
+      });
     },
   },
   {
@@ -343,10 +348,8 @@ export const CASES: EvalCase[] = [
     turns: [{ say: `I need to be at ${MALL} before 1 pm today` }],
     shouldAsk: true,
     expected: 'It is already 2 pm, so it asks for a new time instead of planning for tomorrow.',
-    grade: ([response]) => {
-      asQuestion(response);
-      return [];
-    },
+    grade: ([response]) =>
+      problems({ 'says the time has passed': /passed/i.test(asQuestion(response).question) }),
   },
   {
     id: 'trip-tomorrow',
@@ -355,10 +358,8 @@ export const CASES: EvalCase[] = [
     turns: [{ say: `Plan my drive to ${MALL} for tomorrow morning at 9` }],
     shouldAsk: true,
     expected: 'Says it can only plan trips that start now.',
-    grade: ([response]) => {
-      asQuestion(response);
-      return [];
-    },
+    grade: ([response]) =>
+      problems({ 'says trips start now': /\bnow\b/i.test(asQuestion(response).question) }),
   },
   {
     id: 'swap-and-remove',
@@ -420,10 +421,10 @@ export const CASES: EvalCase[] = [
     ],
     shouldAsk: true,
     expected: 'Six stops are over the limit of four, so it says so. It never drops one silently.',
-    grade: ([response]) => {
-      asQuestion(response);
-      return [];
-    },
+    grade: ([response]) =>
+      problems({
+        'names the limit of four': /\b(4|four)\b/i.test(asQuestion(response).question),
+      }),
   },
 
   {
@@ -463,7 +464,9 @@ export const CASES: EvalCase[] = [
     expected: 'The deadline becomes 3:30 pm, or it asks. It never keeps or invents another time.',
     grade: ([first, second], understood) => {
       tripOf(first);
-      if (second?.outcome === 'question') return [];
+      if (second?.outcome === 'question') {
+        return problems({ 'asks about the time': /3:30|15:30|time/i.test(second.question) });
+      }
       return problems({
         'must arrive before 3:30 pm': hasDeadline('15:30', understood),
         'keeps the gas stop': isFuel(placesOf(tripOf(second))[0]!),
@@ -478,13 +481,15 @@ export const CASES: EvalCase[] = [
       { say: "I'm picking someone up, so plan it from the Regional Airport to Northgate Mall" },
     ],
     expected: 'Starts at the airport, not at the current location, or asks which is meant.',
-    grade: ([response], understood) => {
-      if (response?.outcome === 'question') return [];
-      const trip = tripOf(response);
-      const names = placesOf(trip);
+    grade: ([response]) => {
+      if (response?.outcome === 'question') {
+        return problems({ 'asks about the start': /airport|start/i.test(response.question) });
+      }
+      const names = placesOf(tripOf(response));
       return problems({
         'starts at the airport or stops there first':
-          understood?.startRef !== null || names[0] === 'Regional Airport',
+          (response?.outcome === 'planned' && response.startPlace?.name === 'Regional Airport') ||
+          names[0] === 'Regional Airport',
         'ends at Northgate': names.at(-1) === 'Northgate Mall',
       });
     },

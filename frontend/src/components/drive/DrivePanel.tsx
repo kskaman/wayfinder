@@ -13,13 +13,13 @@ const TITLE = 'text-3xl font-semibold tracking-tight text-balance first-letter:u
 
 /** The few facts a driver needs, large enough to read at a glance. */
 export function DrivePanel({ state, arriveBy }: DrivePanelProps) {
-  const { route, fix, progress } = state;
+  const { route, fix, time, progress } = state;
   if (!route || !fix) {
     return <p className={TITLE}>{fix ? 'Finding your route…' : 'Finding your position…'}</p>;
   }
   const { phase, legIndex } = progress;
   const { label } = route.stops[legIndex]!;
-  const { toStopM, stopAt, arriveAt } = estimate(route, progress, fix.at);
+  const { toStopM, stopAt, arriveAt } = estimate(route, progress, time);
   const isLast = legIndex === route.stops.length - 1;
 
   return (
@@ -34,7 +34,7 @@ export function DrivePanel({ state, arriveBy }: DrivePanelProps) {
           <Stats
             items={[
               { icon: Clock, label: 'Arrival', value: formatTime(stopAt) },
-              { icon: Timer, label: 'Time', value: formatDuration((stopAt - fix.at) / 1000) },
+              { icon: Timer, label: 'Time', value: formatDuration((stopAt - time) / 1000) },
               { icon: Route, label: 'Distance', value: formatDistance(toStopM) },
             ]}
           />

@@ -1,7 +1,8 @@
 import type { AiProvider, AiRequest, AiResponse } from '../../src/providers/ai/index.js';
 
 type Call = [name: string, input: unknown];
-type Step = Call[] | Partial<AiResponse> | Error | 'hang';
+/** A function answers from what it was sent, like the model copying a value it was given. */
+type Step = Call[] | Partial<AiResponse> | Error | 'hang' | ((request: AiRequest) => Call[]);
 
 /**
  * Stands in for the model in tests. It replays a fixed list of replies, so tests are free,
@@ -19,6 +20,7 @@ export class ScriptedAi implements AiProvider {
     if (step === undefined) throw new Error('The script has no more replies');
     if (step === 'hang') return new Promise(() => {});
     if (step instanceof Error) throw step;
+    const answer = typeof step === 'function' ? step(request) : step;
 
     const reply: AiResponse = {
       status: 'complete',
@@ -26,8 +28,8 @@ export class ScriptedAi implements AiProvider {
       raw: `reply ${this.requests.length}`,
       usage: { inputTokens: 100, outputTokens: 10 },
     };
-    if (!Array.isArray(step)) return { ...reply, ...step };
-    const toolCalls = step.map(([name, input], i) => ({ id: `call-${i}`, name, input }));
+    if (!Array.isArray(answer)) return { ...reply, ...answer };
+    const toolCalls = answer.map(([name, input], i) => ({ id: `call-${i}`, name, input }));
     return { ...reply, toolCalls };
   }
 
@@ -75,3 +77,17 @@ export const propose = (destinationRef: string, extra: object = {}): Call => [
     ...extra,
   },
 ];
+
+/** What the app told the model about the trip and the places, before the driver's words. */
+export function readContext(request: AiRequest) {
+  const message = request.messages[0];
+  if (message?.role !== 'user') throw new Error('Expected a user message');
+  return JSON.parse(message.text.match(/<context>\n(.*)\n<\/context>/)![1]!);
+}
+
+/** Proposes the trip with the deadline the model was given, as the prompt asks it to. */
+export const proposeKeepingDeadline =
+  (destinationRef: string, extra: object = {}) =>
+  (request: AiRequest): Call[] => [
+    propose(destinationRef, { ...extra, arriveBy: readContext(request).currentTrip.arriveBy }),
+  ];

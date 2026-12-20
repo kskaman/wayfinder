@@ -119,6 +119,8 @@ const planBase = z.object({
 });
 
 const solvedBase = planBase.extend({
+  /** Where the trip starts if the user named a place, such as "from the airport". Else null. */
+  startPlace: placeSchema.nullable(),
   departAt: z.iso.datetime(),
   arriveBy: z.iso.datetime().nullable(),
   optionsCompared: z.number().int(),

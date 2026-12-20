@@ -208,6 +208,9 @@ ${failureRows.length ? table(['Model', 'Case', 'What failed', 'Times'], failureR
 - The made-up city is tidier than real map data. Real Claude and TomTom together were tried by hand
   on a few trips only.
 - Times were measured from one computer, with three cases running at once.
+- Seven checks were made stricter on December 20, after these runs. A named start now has to be the
+  airport itself, and a question has to give its reason, such as that the place cannot be found. The
+  saved answers were checked again against them without calling the model, and all still pass.
 
 ## Part 1: the AI (${chosen.model})
 

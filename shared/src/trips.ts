@@ -61,7 +61,16 @@ export const saveTripRequestSchema = z.strictObject({
   planId: z.uuid(),
   /** Only needed when a check of the plan `needsAcceptance`. */
   acceptsUnconfirmed: z.boolean().optional(),
+  /** Only needed when a change on the road `movesDeadlineLater`. */
+  acceptsNewDeadline: z.boolean().optional(),
 });
 export type SaveTripRequest = z.infer<typeof saveTripRequestSchema>;
+
+/** The driver agreed to the deadline they have, so only they can make it later or drop it. */
+export const movesDeadlineLater = (current: Date | string | null, next: Date | string | null) =>
+  current !== null && (next === null || toMinute(next) > toMinute(current));
+
+/** Deadlines are clock times, so the seconds do not count. */
+const toMinute = (time: Date | string) => Math.floor(new Date(time).getTime() / 60_000);
 
 export const tripParamsSchema = z.strictObject({ tripId: z.uuid() });

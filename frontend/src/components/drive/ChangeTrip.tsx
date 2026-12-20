@@ -2,7 +2,7 @@ import type { Coordinates, DriveContext, PlanOption, SaveTripRequest } from '@wa
 import { useState } from 'react';
 import { usePlanner, type PlannerInput } from '../../hooks/usePlanner';
 import { ApiRequestError } from '../../services/api-client';
-import { describeAcceptance } from '../../utils/plan-text';
+import { describeAcceptance, describeDeadlineChange } from '../../utils/plan-text';
 import { SourceLabel } from '../places/SourceLabel';
 import { AcceptUnconfirmed } from '../plan/AcceptUnconfirmed';
 import { CompromisePicker } from '../plan/CompromisePicker';
@@ -21,6 +21,8 @@ export type AcceptedChange = {
 type ChangeTripProps = {
   position: Coordinates;
   drive: DriveContext;
+  /** The deadline the driver has now. */
+  arriveBy: string | null;
   isSaving: boolean;
   saveError?: string;
   onAccept: (change: AcceptedChange) => void;
@@ -29,7 +31,7 @@ type ChangeTripProps = {
 
 /** Plans a change to what is left of the trip. Nothing changes until it is accepted. */
 export function ChangeTrip(props: ChangeTripProps) {
-  const { position, drive, isSaving, saveError, onAccept, onClose } = props;
+  const { position, drive, arriveBy, isSaving, saveError, onAccept, onClose } = props;
   const [text, setText] = useState('');
   const [selected, setSelected] = useState(0);
   const { response, request, progress } = usePlanner(drive);
@@ -40,6 +42,9 @@ export function ChangeTrip(props: ChangeTripProps) {
   const [acceptedPlan, setAcceptedPlan] = useState<string>();
   const accepted = acceptedPlan !== undefined && acceptedPlan === option?.planId;
   const toAccept = option && describeAcceptance(option.itinerary);
+  const [acceptedDeadline, setAcceptedDeadline] = useState<string>();
+  const deadlineAccepted = acceptedDeadline !== undefined && acceptedDeadline === option?.planId;
+  const deadlineToAccept = trip && describeDeadlineChange(arriveBy, trip.arriveBy);
   const { error } = request;
   const aiIsDown = error instanceof ApiRequestError && error.code === 'AI_UNAVAILABLE';
 
@@ -83,16 +88,31 @@ export function ChangeTrip(props: ChangeTripProps) {
               onChange={(isAccepted) => setAcceptedPlan(isAccepted ? option.planId : undefined)}
             />
           )}
+          {deadlineToAccept && (
+            <AcceptUnconfirmed
+              text={deadlineToAccept}
+              accepted={deadlineAccepted}
+              onChange={(isAccepted) =>
+                setAcceptedDeadline(isAccepted ? option.planId : undefined)
+              }
+            />
+          )}
           <Button
             variant="go"
             className="w-full"
-            disabled={request.isPending || isSaving || (toAccept !== undefined && !accepted)}
+            disabled={
+              request.isPending ||
+              isSaving ||
+              (toAccept !== undefined && !accepted) ||
+              (deadlineToAccept !== undefined && !deadlineAccepted)
+            }
             onClick={() =>
               onAccept({
                 request: {
                   conversationId: trip.conversationId,
                   planId: option.planId,
                   ...(toAccept && { acceptsUnconfirmed: accepted }),
+                  ...(deadlineToAccept && { acceptsNewDeadline: deadlineAccepted }),
                 },
                 option,
                 arriveBy: trip.arriveBy,

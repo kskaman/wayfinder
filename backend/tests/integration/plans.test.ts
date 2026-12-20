@@ -16,7 +16,16 @@ import { evaluationEvents, trips, tripStops, users } from '../../src/db/schema.j
 import { tripModel } from '../../src/models/trip.model.js';
 import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
 import { toDeadline } from '../../src/services/plan.service.js';
-import { ask, geocode, propose, ScriptedAi, search, stop } from '../helpers/scripted-ai.js';
+import {
+  ask,
+  geocode,
+  propose,
+  proposeKeepingDeadline,
+  readContext,
+  ScriptedAi,
+  search,
+  stop,
+} from '../helpers/scripted-ai.js';
 
 beforeEach(async () => {
   await db.delete(users);
@@ -96,6 +105,21 @@ describe('planning by text', () => {
       .send({ conversationId: body.conversationId, planId: other!.planId })
       .expect(201);
     expect(saved.body.stops.at(-1).placeId).toBe(best.itinerary.stops[0]!.place.placeId);
+  });
+
+  it('starts where the user said, and says where that is', async () => {
+    const { plan } = await setUp([
+      [geocode('the mall')],
+      [propose('p1', { startRef: 'p2' })],
+      [propose('p1')],
+    ]);
+    const body = await plan('From the south mall to the north mall');
+    if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
+    expect(body.startPlace?.name).toBe('Sample Mall South');
+    expect(body.options[0].route.path[0]).toEqual(body.startPlace!.location);
+
+    const fromHere = await plan('Actually, from here', body.conversationId);
+    expect(fromHere).toMatchObject({ outcome: 'planned', startPlace: null });
   });
 
   it('explains a conflict with alternatives', async () => {
@@ -566,21 +590,15 @@ describe('changing a trip while driving it', () => {
   }
 
   /** What the model was told before its third reply, which is the first one on the road. */
-  const contextOf = (ai: ScriptedAi | null) => {
-    const message = ai!.requests[2]!.messages[0]!;
-    if (message.role !== 'user') throw new Error('Expected a user message');
-    return JSON.parse(message.text.match(/<context>\n(.*)\n<\/context>/)![1]!);
-  };
+  const contextOf = (ai: ScriptedAi | null) => readContext(ai!.requests[2]!);
 
   const addPharmacy = [
     [search('pharmacy')],
-    [
-      propose('p2', {
-        destination: { ref: 'p3', label: 'mall', accessibleParking: 'must' },
-        stops: [stop('stop_2', ['p2'], { label: 'gas' }), stop('pharmacy', ['p4'])],
-        order: [{ before: 'stop_2', after: 'pharmacy', strength: 'must' }],
-      }),
-    ],
+    proposeKeepingDeadline('p2', {
+      destination: { ref: 'p3', label: 'mall', accessibleParking: 'must' },
+      stops: [stop('stop_2', ['p2'], { label: 'gas' }), stop('pharmacy', ['p4'])],
+      order: [{ before: 'stop_2', after: 'pharmacy', strength: 'must' }],
+    }),
   ] as ConstructorParameters<typeof ScriptedAi>[0];
 
   it('tells the model what is left, with every need the user had', async () => {
@@ -621,13 +639,48 @@ describe('changing a trip while driving it', () => {
   it('also waits on the road until the user accepts that parking is not confirmed', async () => {
     const { change, accept, labels } = await drive(
       [search('pharmacy')],
-      [propose('p3', { stops: [stop('pharmacy', ['p4'], { accessibleParking: 'must' })] })],
+      proposeKeepingDeadline('p3', {
+        stops: [stop('pharmacy', ['p4'], { accessibleParking: 'must' })],
+      }),
     );
     const { accepted } = await change('A pharmacy instead. I need accessible parking there');
     await accept({ ...accepted, acceptsUnconfirmed: undefined }).expect(409);
     expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
     await accept(accepted).expect(200);
     expect(await labels()).toEqual(['Start', 'coffee', 'pharmacy', 'mall']);
+  });
+
+  it('waits until the driver accepts a later deadline, or none', async () => {
+    // The model may count "within 90 minutes" again from now, or leave the deadline out.
+    for (const deadline of [inMinutes(150), { arriveBy: null }]) {
+      const { agent, trip, change, accept, labels } = await drive(
+        [search('pharmacy')],
+        [propose('p3', { stops: [stop('pharmacy', ['p4'])], ...deadline })],
+      );
+      const { changed, accepted } = await change('Add a pharmacy');
+      expect((await accept(accepted).expect(409)).body.error.message).toContain('deadline');
+      await accept({ ...accepted, acceptsNewDeadline: false }).expect(409);
+      expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+
+      await accept({ ...accepted, acceptsNewDeadline: true }).expect(200);
+      const { body } = await agent.get(`/api/v1/trips/${trip.id}`).expect(200);
+      expect(body).toMatchObject({ arriveBy: changed.arriveBy, stops: [{}, {}, {}, {}] });
+    }
+  });
+
+  it('needs no acceptance to keep the deadline, or to bring it forward', async () => {
+    const earlier = await drive(
+      [search('pharmacy')],
+      [propose('p3', { stops: [stop('pharmacy', ['p4'])], ...inMinutes(60) })],
+    );
+    await earlier.accept((await earlier.change('Add a pharmacy')).accepted).expect(200);
+
+    const same = await drive(...addPharmacy);
+    const { changed, accepted } = await same.change('Add a pharmacy');
+    await same.accept(accepted).expect(200);
+    // The clock time without its seconds, so never later than the saved deadline.
+    expect(Date.parse(changed.arriveBy!)).toBeLessThanOrEqual(Date.parse(same.trip.arriveBy));
+    expect(Date.parse(same.trip.arriveBy) - Date.parse(changed.arriveBy!)).toBeLessThan(60_000);
   });
 
   it('answers a repeated accept the same way after the plan has moved on', async () => {
@@ -639,6 +692,31 @@ describe('changing a trip while driving it', () => {
     const { body } = await accept(accepted).expect(200);
     expect(body.status).toBe('active');
     expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+  });
+
+  it('ignores a repeated save or accept that arrives after the trip has changed', async () => {
+    const skipPharmacy = proposeKeepingDeadline('p4', {
+      destination: { ref: 'p4', label: 'mall', accessibleParking: 'must' },
+      stops: [stop('stop_2', ['p2'], { label: 'gas' })],
+    });
+    const { agent, first, trip, change, accept, labels } = await drive(
+      ...addPharmacy,
+      skipPharmacy,
+    );
+    const pharmacy = await change('Add a pharmacy after the gas station');
+    await accept(pharmacy.accepted).expect(200);
+    await accept((await change('Skip the pharmacy after all')).accepted).expect(200);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+
+    // The phone repeats a request it got no answer to, sometimes late.
+    await accept(pharmacy.accepted).expect(200);
+    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    const { body } = await agent
+      .post('/api/v1/trips')
+      .send({ conversationId: first.conversationId, planId: first.options[0].planId })
+      .expect(201);
+    expect(body.id).toBe(trip.id);
+    expect(await db.select().from(trips)).toHaveLength(1);
   });
 
   it('never puts an ordinary plan into a trip that is being driven', async () => {

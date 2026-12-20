@@ -44,9 +44,11 @@ checking every hour added load for nothing.
 
 ## The AI timeout
 
-I initially considered increasing the AI timeout to 20–30 seconds. However, measured development data
-showed a 95th-percentile AI response time of 7.5 seconds. I retained the original 10-second requirement
-and proposed real-time progress updates to improve the perceived responsiveness of the application.
+I initially considered increasing the AI timeout to 20–30 seconds. However, the measurements showed
+answers coming well within 10 seconds. In the evaluation, 95% of answers came within 5.6 seconds, and
+the slowest took 7.5 seconds. In real use during development, 68 messages to December 20, 95% came
+within 7.5 seconds (`pnpm ai:stats` shows this). I retained the original 10-second requirement and
+proposed real-time progress updates to improve the perceived responsiveness of the application.
 
 The page now shows the step the server is really on, such as "Looking up “Avalon Mall” and “gas
 station”". The server sends each step as a line of the same response when it starts, so nothing is

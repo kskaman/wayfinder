@@ -1,4 +1,5 @@
 import {
+  movesDeadlineLater,
   needsAcceptance,
   type Itinerary,
   type PlanCheck,
@@ -6,7 +7,7 @@ import {
   type PlanResponse,
   type Route,
 } from '@wayfinder/shared';
-import { formatDuration } from './format';
+import { formatDuration, formatTime } from './format';
 
 /**
  * All wording about a plan is written here from checked facts. Only the search words in the
@@ -80,6 +81,15 @@ export function describeAcceptance({ checks }: Itinerary) {
   const stops = checks.filter(needsAcceptance).map((check) => check.stopLabel ?? '');
   if (stops.length === 0) return undefined;
   return `I understand that accessible parking is not confirmed at ${joinNames(stops)}.`;
+}
+
+/** What the driver has to accept when a change would let them arrive later, if anything. */
+export function describeDeadlineChange(current: string | null, next: string | null) {
+  if (!movesDeadlineLater(current, next)) return undefined;
+  const from = formatTime(current!);
+  return next === null
+    ? `I understand that my ${from} arrival deadline is removed.`
+    : `I understand that my arrival deadline moves from ${from} to ${formatTime(next)}.`;
 }
 
 export function describeTraffic(traffic: Route['traffic']) {

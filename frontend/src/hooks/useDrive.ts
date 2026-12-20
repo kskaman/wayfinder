@@ -16,7 +16,14 @@ type DriveOptions = {
 
 /** Follows the device, or a simulated car if `simulatedStart` is given, while on screen. */
 export function useDrive({ stops, nextNumber, simulatedStart, chosenRoute }: DriveOptions) {
-  const [session] = useState(() => new DriveSession(stops, getRoute, { nextNumber, chosenRoute }));
+  const [session] = useState(
+    () =>
+      new DriveSession(stops, getRoute, {
+        nextNumber,
+        chosenRoute,
+        isSimulated: simulatedStart !== undefined,
+      }),
+  );
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const simulation = useRef<SimulatedDrive>(undefined);
   const [attempt, setAttempt] = useState(0);
@@ -25,7 +32,7 @@ export function useDrive({ stops, nextNumber, simulatedStart, chosenRoute }: Dri
     const source = simulatedStart
       ? (simulation.current = simulateDrive(session, simulatedStart, getRoute))
       : watchDevice(session);
-    const timer = setInterval(() => session.findRouteIfNeeded(), CHECK_MS);
+    const timer = setInterval(() => session.tick(), CHECK_MS);
     return () => {
       source.stop();
       clearInterval(timer);

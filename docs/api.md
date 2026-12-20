@@ -70,7 +70,8 @@ Unknown fields are refused, and a body can be at most 32 KB.
 `/directions`, 20 for `/plans/manual` and 10 for `/plans`. The `RateLimit` header shows what is left.
 
 **Repeating a request.** Saving a plan, accepting a change and setting a status can be repeated safely.
-Saving the same plan again returns the trip that was already saved.
+Saving the same plan again returns the trip that was already saved, as it is now. This also holds after
+the trip was changed on the road: a late repeat never saves a second trip or undoes a later change.
 
 ## Sessions
 
@@ -194,6 +195,7 @@ The answer has one of three outcomes.
   "outcome": "planned",
   "conversationId": "2a29f383-fec7-4d6f-b7fa-08ebf0807791",
   "source": "simulated",
+  "startPlace": null,
   "departAt": "2026-12-18T23:15:57.547Z",
   "arriveBy": null,
   "optionsCompared": 2,
@@ -240,6 +242,8 @@ The answer has one of three outcomes.
 - `options` starts with the best route. Up to two more have the same stops by other roads, each with its
   own times and `planId`. A road that would break a must is left out.
 - `checks` says how each limit turned out: `met`, `not_confirmed` or `not_met`.
+- `startPlace` is where the trip starts when the user named a place, such as "from the airport". It is
+  `null` when the trip starts at `start`.
 - `cannotVerify` lists wishes that no data can confirm, such as "quiet".
 - `visitAssumed` marks visit lengths that are our own estimate.
 - `runnerUp` is the second-best plan and how much later it arrives.
@@ -305,6 +309,10 @@ even if `visitedPlaceIds` leaves it out.
 
 To accept the plan, send `PUT /trips/:tripId/plan` with the same fields as when [saving a trip](#trips).
 If one of the stops it replaces was marked as done in the meantime, the answer is `409`.
+
+The driver agreed to the deadline of the saved trip. If the plan would make it later, or drop it, the
+driver has to accept that first. The request then also needs `"acceptsNewDeadline": true`. Without it
+the answer is `409`. An earlier deadline needs nothing, because the plan is checked against it anyway.
 
 ### By hand
 

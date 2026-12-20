@@ -80,9 +80,17 @@ async function startDrive({
     await Promise.resolve();
     return session.getState();
   };
+  /** Time passes, and the phone reports nothing, as a parked phone may. */
+  const wait = async (seconds: number) => {
+    clock += seconds * 1000;
+    session.tick();
+    await Promise.resolve();
+    await Promise.resolve();
+    return session.getState();
+  };
   await move(from);
   expect(getRoute).toHaveBeenCalledTimes(1);
-  return { session, getRoute, move };
+  return { session, getRoute, move, wait };
 }
 
 it('counts down as the driver moves, including the time planned at stops', async () => {
@@ -92,6 +100,25 @@ it('counts down as the driver moves, including the time planned at stops', async
   expect(toStopM).toBeCloseTo(1000, -1);
   expect((stopAt - fix!.at) / 1000).toBeCloseTo(100, 0);
   expect((arriveAt - fix!.at) / 1000).toBeCloseTo(100 + 600 + 300, 0);
+});
+
+it('keeps counting while the phone reports no new position', async () => {
+  const { move, wait } = await startDrive();
+  const before = await move(at(1000));
+  const { stopAt, arriveAt } = estimate(before.route!, before.progress, before.time);
+  const parked = await wait(120);
+  expect(parked.time).toBe(before.time + 120_000);
+  expect(estimate(parked.route!, parked.progress, parked.time)).toMatchObject({
+    stopAt: stopAt + 120_000,
+    arriveAt: arriveAt + 120_000,
+  });
+});
+
+it('keeps the clock of a simulated drive, which runs faster than real time', () => {
+  const session = new DriveSession([gas, mall], vi.fn(), { isSimulated: true, now: () => 9_000 });
+  session.onFix({ location: at(0), accuracyM: 5, at: 1_000 });
+  session.tick();
+  expect(session.getState().time).toBe(1_000);
 });
 
 it('marks only the part of the route already driven', async () => {
@@ -206,6 +233,16 @@ it('checks travel times again while driving, and reports only large changes', as
   expect(change!.laterByS).toBeGreaterThan(180);
 });
 
+it('counts new travel times from now, also when the phone has not moved', async () => {
+  const { move, wait, getRoute } = await startDrive();
+  const parked = await move(at(0));
+  getRoute.mockImplementationOnce(async (origin, to) => straightRoute(origin, to, 3));
+  const { route, progress, time, change } = await wait(600);
+  expect(getRoute).toHaveBeenCalledTimes(2);
+  expect(time).toBe(parked.fix!.at + 600_000);
+  expect(change).toMatchObject({ arriveAt: estimate(route!, progress, time).arriveAt });
+});
+
 it('ignores a route that arrives after the driver reached the stop', async () => {
   const { move, getRoute, session } = await startDrive();
   await move(at(1900));
@@ -310,7 +347,7 @@ it('simulates a whole drive, with a wrong turn and a stop on the way', async () 
   const getRoute = vi.fn(async (origin: Coordinates, to: { location: Coordinates }[]) =>
     straightRoute(origin, to as DriveStop[]),
   );
-  const session = new DriveSession([gas, mall], getRoute);
+  const session = new DriveSession([gas, mall], getRoute, { isSimulated: true });
   const startedAt = Date.now();
   const simulation = simulateDrive(session, at(0), getRoute);
   await vi.advanceTimersByTimeAsync(11_000);

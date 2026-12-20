@@ -23,6 +23,25 @@ const rows = await db
   .groupBy(events.step, events.model, events.promptVersion)
   .orderBy(events.step);
 
+/** A message can take several calls. This is how long the user waited for the AI in all. */
+const { rows: messages } = await db.execute(sql`
+  select model, count(*)::int as messages,
+    round((percentile_cont(0.5) within group (order by ms) / 1000)::numeric, 1)::float as "middleS",
+    round((percentile_cont(0.95) within group (order by ms) / 1000)::numeric, 1)::float as "p95S",
+    round(avg(usd), 4)::float as "usdEach"
+  from (
+    select ${events.model} as model, sum(${events.latencyMs}) as ms, sum(${events.costUsd}) as usd
+    from ${events}
+    where ${events.step} = 'ai_call'
+    group by ${events.traceId}, ${events.model}
+  ) as per_message
+  group by model
+  order by model`);
+
 if (rows.length === 0) console.log('No AI events yet. Plan a trip by text first.');
-else console.table(rows);
+else {
+  console.table(rows);
+  console.log('Per message, AI only:');
+  console.table(messages);
+}
 await pool.end();

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DrivePage } from '../src/pages/DrivePage';
+import { formatTime } from '../src/utils/format';
 
 const tripId = '00000000-0000-4000-8000-000000000001';
 const start = { lat: 47.56, lng: -52.71 };
@@ -43,12 +44,17 @@ const planStop = (label: string, location: typeof mall, minutes: number) => ({
 });
 const leg = { distanceM: 1500, durationS: 150 };
 const accepted = { conversationId: tripId, planId: '00000000-0000-4000-8000-000000000002' };
-const planWith = (checks: PlanCheck[], planId = accepted.planId): PlanResponse => ({
+const planWith = (
+  checks: PlanCheck[],
+  planId = accepted.planId,
+  arriveBy: string | null = null,
+): PlanResponse => ({
   conversationId: accepted.conversationId,
   source: 'simulated',
   outcome: 'planned',
+  startPlace: null,
   departAt: createdAt,
-  arriveBy: null,
+  arriveBy,
   optionsCompared: 1,
   cannotVerify: [],
   runnerUp: null,
@@ -199,6 +205,20 @@ it('drives a saved trip and completes it on arrival', async () => {
   expect(sent.filter(({ body }) => JSON.stringify(body).includes('"lat"'))).toHaveLength(1);
 });
 
+it('counts from now when the last position the phone reported is old', async () => {
+  // Five minutes to the mall, so arriving within two is three minutes late.
+  trip.arriveBy = new Date(Date.now() + 2 * 60_000).toISOString();
+  open();
+  await screen.findByText('Finding your position…');
+  // A parked phone may report nothing new for a long time.
+  const tenMinutesAgo = Date.now() - 10 * 60_000;
+  const coords = { latitude: start.lat, longitude: start.lng, accuracy: 5 };
+  await act(async () =>
+    device!.onFix({ coords, timestamp: tenMinutesAgo } as GeolocationPosition),
+  );
+  expect(await screen.findByText(/^3 min late for/)).toBeTruthy();
+});
+
 it('explains what to do when location is refused', async () => {
   open();
   await screen.findByText('Finding your position…');
@@ -299,6 +319,45 @@ it('changes nothing until the driver accepts that parking they need is not confi
   await press('Use this trip');
   expect(bodiesTo(`/trips/${tripId}/plan`)).toEqual([
     { ...accepted, planId, acceptsUnconfirmed: true },
+  ]);
+});
+
+it('changes nothing until the driver accepts a later deadline, or none', async () => {
+  const deadline = '2026-12-18T21:00:00.000Z';
+  const box = () => screen.queryByRole<HTMLInputElement>('checkbox', { name: /deadline/ });
+  const isBlocked = () =>
+    screen.getByRole<HTMLButtonElement>('button', { name: 'Use this trip' }).disabled;
+  const answer = async (arriveBy: string | null, planId: string) => {
+    changedPlan = planWith([], planId, arriveBy);
+    const asked = bodiesTo('/plans').length;
+    await userEvent.type(screen.getByLabelText('What should change?'), 'Again{Enter}');
+    await waitFor(() => expect(bodiesTo('/plans')).toHaveLength(asked + 1));
+  };
+  trip.arriveBy = deadline;
+  changedPlan = planWith([], accepted.planId, '2026-12-18T20:50:00.000Z');
+  await startDriving();
+  await addPharmacy();
+  // Arriving earlier is never a problem.
+  expect(box()).toBeNull();
+  expect(isBlocked()).toBe(false);
+
+  const later = '2026-12-18T21:20:00.000Z';
+  await answer(later, '00000000-0000-4000-8000-000000000003');
+  const moves = `my arrival deadline moves from ${formatTime(deadline)} to ${formatTime(later)}`;
+  expect(await screen.findByRole('checkbox', { name: new RegExp(moves) })).toBeTruthy();
+  expect(isBlocked()).toBe(true);
+  await userEvent.click(box()!);
+  expect(isBlocked()).toBe(false);
+
+  const planId = '00000000-0000-4000-8000-000000000004';
+  await answer(null, planId);
+  const removed = `my ${formatTime(deadline)} arrival deadline is removed`;
+  expect(await screen.findByRole('checkbox', { name: new RegExp(removed) })).toBeTruthy();
+  expect(box()!.checked).toBe(false);
+  await userEvent.click(box()!);
+  await press('Use this trip');
+  expect(bodiesTo(`/trips/${tripId}/plan`)).toEqual([
+    { ...accepted, planId, acceptsNewDeadline: true },
   ]);
 });
 

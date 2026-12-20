@@ -1,5 +1,11 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { geocode, propose, search, stop } from '../../backend/tests/helpers/scripted-ai.js';
+import {
+  geocode,
+  propose,
+  proposeKeepingDeadline,
+  search,
+  stop,
+} from '../../backend/tests/helpers/scripted-ai.js';
 import { askFor, expect, itinerary, press, say, test, type Replies } from '../app.js';
 
 const GAS = { latitude: 47.558, longitude: -52.728 };
@@ -33,17 +39,15 @@ test('adds a pharmacy on the road, keeps the deadline, and drives to the end', a
   const { url, ai } = await startApp([
     ...planGasAndMall,
     [search('pharmacy')],
-    [
-      propose('p2', {
-        stops: [stop('gas', ['p1']), stop('pharmacy', ['p3'])],
-        order: [{ before: 'gas', after: 'pharmacy', strength: 'must' }],
-        arriveBy: { time: null, minutesFromNow: 90, strength: 'must' },
-      }),
-    ],
+    proposeKeepingDeadline('p2', {
+      stops: [stop('gas', ['p1']), stop('pharmacy', ['p3'])],
+      order: [{ before: 'gas', after: 'pharmacy', strength: 'must' }],
+    }),
   ]);
   await saveTrip(page, url);
   await expect(page.getByText('Next stop')).toBeVisible();
-  await expect(page.getByText(/^In time for/)).toBeVisible();
+  const deadline = page.getByText(/^In time for/);
+  const before = await deadline.textContent();
 
   await press(page, 'Change trip');
   await say(
@@ -54,7 +58,7 @@ test('adds a pharmacy on the road, keeps the deadline, and drives to the end', a
   await expect(itinerary(page)).toHaveText([/Sample Pharmacy/]);
   await press(page, 'Use this trip');
   await expect(page.getByRole('listitem')).toHaveText([/gas/, /pharmacy/, /mall/]);
-  await expect(page.getByText(/^In time for/)).toBeVisible();
+  await expect(deadline).toHaveText(before!);
   // The model was told the deadline from the saved trip, not only the new sentence.
   expect(ai.requests[2]!.messages[0]).toMatchObject({
     text: expect.stringMatching(/"arriveBy":\{"time":"\d\d:\d\d"/),
