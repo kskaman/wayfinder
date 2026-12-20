@@ -14,6 +14,7 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 | Starting location of a plan or change | In the API's memory as part of a conversation. Never in the database | Up to 2 hours, or until restart |
 | Position while driving | In the browser. Sent to the API only to get a route or change the trip | Not kept, except as the start of a change |
 | What the user types, and the places found | Same conversation, in memory | Same |
+| Places the user finds by hand | In the API's memory, so that one can be chosen by its ID | Same |
 | Session | Database: a random user ID and a hash of the cookie's token | 30 days from the first visit. Then both are deleted within about a day |
 | Saved trip: stop labels, deadline, visit lengths, accessible-parking needs, which stops are done (not when), status | Database | Until the user deletes it, or their session ends |
 | The plan that a trip was started from, with its route | The browser tab | Until the tab is closed |
@@ -104,7 +105,8 @@ full plan, and nothing is saved until they accept it.
 - **Authorization.** Every trip query includes the user's ID. Someone else's trip gives the same answer
   as one that does not exist. Conversations are checked in the same way.
 - **Validation.** Every request is checked against a strict schema, unknown fields are refused, and
-  bodies are limited to 32 KB.
+  bodies are limited to 32 KB. The browser names places and plans only by ID. The server uses its own
+  copy, so nobody can put a made-up place or time into a trip.
 - **Database.** The API uses a role that can read and write rows but cannot create, change or drop
   tables. Migrations use another role. Queries are parameterized.
 - **Rate limits per minute and IP address.** 120 requests in total, including 20 for each endpoint

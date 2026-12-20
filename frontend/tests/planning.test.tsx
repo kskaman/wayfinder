@@ -275,7 +275,7 @@ it('keeps the text and opens the manual search when the AI fails', async () => {
   expect(await screen.findByText(/^Arrive /)).toBeTruthy();
   expect(sent[2]).toMatchObject({
     path: '/plans/manual',
-    body: { destination: { label: 'mall', place: { placeId: 'mall-1' } }, stops: [] },
+    body: { destination: { label: 'mall', placeId: 'mall-1' }, stops: [] },
   });
 });
 

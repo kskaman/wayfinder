@@ -1,10 +1,15 @@
-import { MAX_STOPS, type Coordinates, type ManualPlanRequest } from '@wayfinder/shared';
+import {
+  MAX_STOPS,
+  type Coordinates,
+  type ManualPlanRequest,
+  type Place,
+} from '@wayfinder/shared';
 import { useState } from 'react';
 import { PlaceSearch } from '../places/PlaceSearch';
 import { SelectedPlace } from '../places/SelectedPlace';
 import { Button } from '../ui/Button';
 
-type ChosenPlace = ManualPlanRequest['destination'];
+type ChosenPlace = { label: string; place: Place };
 
 type ManualPlannerProps = {
   start?: Coordinates;
@@ -64,7 +69,10 @@ export function ManualPlanner({ start, isPending, onPlan }: ManualPlannerProps) 
       <div className="flex flex-wrap gap-3">
         <Button
           disabled={!destination || !start || isPending}
-          onClick={() => destination && onPlan({ destination, stops })}
+          onClick={() =>
+            destination &&
+            onPlan({ destination: toChoice(destination), stops: stops.map(toChoice) })
+          }
         >
           {isPending ? 'Planning…' : 'Plan trip'}
         </Button>
@@ -79,3 +87,4 @@ export function ManualPlanner({ start, isPending, onPlan }: ManualPlannerProps) 
 }
 
 const toLabel = (query: string) => query.slice(0, 60);
+const toChoice = ({ label, place }: ChosenPlace) => ({ label, placeId: place.placeId });

@@ -3,6 +3,7 @@ import {
   planEventSchema,
   planResponseSchema,
   tripDetailSchema,
+  type Place,
   type PlanResponse,
 } from '@wayfinder/shared';
 import { eq, isNotNull, or } from 'drizzle-orm';
@@ -245,19 +246,31 @@ describe('choosing one of the offered places', () => {
 });
 
 describe('planning by hand', () => {
+  async function searchByHand() {
+    const context = await setUp(null);
+    const find = async (query: string): Promise<Place> =>
+      (await context.agent.post('/api/v1/places/search').send({ query })).body.places[0];
+    const planTo = (destination: object, stops: object[] = [], agent = context.agent) =>
+      agent.post('/api/v1/plans/manual').send({ start, destination, stops });
+    return { ...context, find, planTo };
+  }
+
   it('uses the same planner without the AI', async () => {
-    const { agent } = await setUp(null);
-    const find = async (query: string) =>
-      (await agent.post('/api/v1/places/search').send({ query })).body.places[0];
-    const body = {
-      start,
-      destination: { label: 'mall', place: await find('mall') },
-      stops: [{ label: 'fuel', place: await find('fuel') }],
-    };
-    const response = await agent.post('/api/v1/plans/manual').send(body).expect(200);
-    const plan = planResponseSchema.parse(response.body);
+    const { find, planTo } = await searchByHand();
+    const mall = { label: 'mall', placeId: (await find('mall')).placeId };
+    const fuel = { label: 'fuel', placeId: (await find('fuel')).placeId };
+    const plan = planResponseSchema.parse((await planTo(mall, [fuel]).expect(200)).body);
     if (plan.outcome !== 'planned') throw new Error(`Got ${plan.outcome}`);
     expect(plan.options[0].itinerary.stops.map((s) => s.label)).toEqual(['fuel', 'mall']);
+  });
+
+  it('only accepts places that this user found, and never their details', async () => {
+    const { signIn, find, planTo } = await searchByHand();
+    const place = await find('mall');
+    await planTo({ label: 'mall', place: { ...place, name: 'Made up' } }).expect(400);
+    await planTo({ label: 'mall', placeId: 'made-up' }).expect(404);
+    const other = await signIn();
+    await planTo({ label: 'mall', placeId: place.placeId }, [], other.agent).expect(404);
   });
 });
 

@@ -5,7 +5,8 @@ import { validate } from '../utils/validate.js';
 
 export const createPlaceController = (places: PlaceService) => {
   const search: RequestHandler = async (req, res) => {
-    res.json(await places.search(validate(placeSearchRequestSchema, req, 'body')));
+    const request = validate(placeSearchRequestSchema, req, 'body');
+    res.json(await places.searchForUser(res.locals.userId, request));
   };
   return { search };
 };

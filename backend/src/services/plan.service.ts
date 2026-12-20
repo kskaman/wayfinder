@@ -25,6 +25,7 @@ import { estimateStopDuration } from '../planning/stop-duration.js';
 import { AppError } from '../utils/app-error.js';
 import { fromLocalTime, toClockTime, toLocalTime } from '../utils/local-time.js';
 import { logger } from '../utils/logger.js';
+import type { PlaceService } from './place.service.js';
 import { resumeTrip, settleTrip, withoutVisited } from './saved-trip.js';
 import { toTrip, tripNotFound } from './trip.service.js';
 import type { PlanRequest, RoutedPlan, TripPlannerService } from './trip-planner.service.js';
@@ -49,6 +50,7 @@ export class PlanService {
   constructor(
     private readonly agent: TripAgent | null,
     private readonly planner: TripPlannerService,
+    private readonly places: PlaceService,
     private readonly source: DataSource,
     { now, storeEvents }: PlanServiceOptions = {},
   ) {
@@ -96,18 +98,20 @@ export class PlanService {
   /** The way to plan when the AI is down, or when the user prefers it. */
   async planManually(userId: string, body: ManualPlanRequest): Promise<PlanResponse> {
     const conversation = this.conversations.create(userId, body.start);
+    const toRef = (placeId: string) =>
+      conversation.remember(this.places.findForUser(userId, placeId));
     const proposal: TripProposal = {
       startRef: null,
       destination: {
-        ref: conversation.remember(body.destination.place),
+        ref: toRef(body.destination.placeId),
         label: body.destination.label,
         accessibleParking: 'none',
       },
-      stops: body.stops.map(({ label, place }, i) => ({
+      stops: body.stops.map(({ label, placeId }, i) => ({
         id: `stop_${i + 1}`,
         label,
         category: 'other',
-        refs: [conversation.remember(place)],
+        refs: [toRef(placeId)],
         optional: false,
         visitMinutes: null,
         accessibleParking: 'none',

@@ -347,6 +347,6 @@ computer in December 2026, so they are observations and not a guarantee.
 
 **Running it**
 
-- Built to run on one computer. Conversations and rate limits are in memory, so they are lost on
-  restart, and several servers would need a shared store.
+- Built to run on one computer. Conversations, places found by hand and rate limits are in memory, so
+  they are lost on restart, and several servers would need a shared store.
 - There is no production hosting setup.

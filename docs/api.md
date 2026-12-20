@@ -308,8 +308,19 @@ If one of the stops it replaces was marked as done in the meantime, the answer i
 
 ### By hand
 
-`POST /plans/manual` takes `start`, a `destination` and up to four `stops`. Each is a `label` and a
-`place` from the search. The answer has the same shape as above.
+`POST /plans/manual` takes a `destination` and up to four `stops`:
+
+```json
+{
+  "start": { "lat": 47.5615, "lng": -52.7126 },
+  "destination": { "label": "mall", "placeId": "simulated:mall-north" },
+  "stops": [{ "label": "gas", "placeId": "simulated:fuel-1" }]
+}
+```
+
+`placeId` names a place that the same user found with `/places/search` in the last two hours. The server
+uses its own copy of that place, and answers `404` for any other ID. The answer has the same shape as
+above.
 
 ## Trips
 

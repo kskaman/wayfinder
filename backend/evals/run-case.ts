@@ -50,10 +50,12 @@ export async function runCase(evalCase: EvalCase, ai: AiProvider): Promise<CaseR
     },
   };
   const maps = new EvalMaps(evalCase.world);
+  const places = new PlaceService(maps);
   const events: EvaluationEvent[] = [];
   const service = new PlanService(
-    new TripAgent(watched, new PlaceService(maps)),
+    new TripAgent(watched, places),
     new TripPlannerService(new DirectionsService(maps)),
+    places,
     maps.source,
     { now: () => NOW, storeEvents: async (added) => void events.push(...added) },
   );

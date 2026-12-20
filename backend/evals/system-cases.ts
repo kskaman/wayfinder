@@ -133,6 +133,12 @@ export const SYSTEM_CASES: SystemCase[] = [
   },
   {
     topic: 'Adversarial',
+    situation: 'The browser sends a made-up place, or one that only another user found',
+    expected: 'Refused, because the server uses its own copy of what this user found',
+    test: 'planning by hand only accepts places that this user found, and never their details',
+  },
+  {
+    topic: 'Adversarial',
     situation: "A user tries to open another user's trip",
     expected: 'The app answers that it does not exist',
     test: 'driving a saved trip is closed to other users',

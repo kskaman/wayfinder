@@ -16,10 +16,12 @@ const isTimeZone = (value: string) => {
 /** The user's own, so "4:30 pm" means their 4:30. For example America/St_Johns. */
 const timeZoneSchema = z.string().max(60).refine(isTimeZone, 'Unknown time zone');
 
+const placeIdSchema = z.string().min(1).max(300);
+
 /** Starts a change to a trip that is being driven. Only the stops still to come can change. */
 const driveSchema = z.strictObject({
   tripId: z.uuid(),
-  visitedPlaceIds: z.array(z.string().min(1).max(300)).max(50),
+  visitedPlaceIds: z.array(placeIdSchema).max(50),
   /** A simulated drive never changes the saved trip, so it names the plan it now follows. */
   basedOn: saveTripRequestSchema.optional(),
 });
@@ -36,7 +38,7 @@ export const planRequestSchema = z
      * A tap on one of the places a question offered. It is sent as an ID because a place
      * name is outside text, and must never be read as something the user said.
      */
-    chosenPlaceId: z.string().min(1).max(300).optional(),
+    chosenPlaceId: placeIdSchema.optional(),
     drive: driveSchema.optional(),
   })
   .refine((body) => (body.message === undefined) !== (body.chosenPlaceId === undefined), {
@@ -49,7 +51,8 @@ export type PlanRequestBody = z.infer<typeof planRequestSchema>;
 
 /** What the user typed to find the place. This is the name that is stored with the trip. */
 const labelSchema = z.string().trim().min(1).max(60);
-const chosenPlaceSchema = z.strictObject({ label: labelSchema, place: placeSchema });
+/** The server has the place from the search, so its details are never taken from the browser. */
+const chosenPlaceSchema = z.strictObject({ label: labelSchema, placeId: placeIdSchema });
 
 /** Planning without the AI, from places the user picked in the search. */
 export const manualPlanRequestSchema = z.strictObject({

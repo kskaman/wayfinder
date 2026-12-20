@@ -18,6 +18,8 @@ export const MAX_LOOKUPS_PER_TURN = 8;
 export const MAX_REMEMBERED_TURNS = 6;
 export const CONVERSATION_TTL_MS = 120 * MINUTE_MS;
 export const MAX_CONVERSATIONS = 1_000;
+/** Places that users found by hand. They are kept as long as a conversation. */
+export const MAX_FOUND_PLACES = 5_000;
 
 /** US dollars per million tokens, from Anthropic's price list in December 2026. */
 export const AI_PRICES: Record<string, { input: number; cacheRead: number; output: number }> = {

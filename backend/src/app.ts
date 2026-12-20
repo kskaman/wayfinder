@@ -24,7 +24,7 @@ export function createApp({ maps, ai }: Providers) {
   const places = new PlaceService(maps);
   const directions = new DirectionsService(maps);
   const agent = ai && new TripAgent(ai, places);
-  const plans = new PlanService(agent, new TripPlannerService(directions), maps.source);
+  const plans = new PlanService(agent, new TripPlannerService(directions), places, maps.source);
 
   const app = express();
 
