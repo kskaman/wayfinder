@@ -168,9 +168,10 @@ uses HTTPS, which phones need before they share their location.
    to turn it on.
 4. On the phone, open the address it prints, such as `https://laptop.tail1234.ts.net`.
 
-If your TomTom browser key allows only `http://localhost:5180`, add this address to it, or the map stays
-empty. The address contains the computer's name, which also appears in a public log of HTTPS
-certificates, so rename the computer in Tailscale first if the name is private.
+If your TomTom browser key is limited to certain domains, add the domain of this address to them,
+such as `laptop.tail1234.ts.net` without `https://`, or the map stays empty. The address contains
+the computer's name, which also appears in a public log of HTTPS certificates, so rename the
+computer in Tailscale first if the name is private.
 
 The computer has to stay on and awake while you drive. `tailscale serve reset` stops sharing.
 
