@@ -29,7 +29,8 @@ import { resumeTrip, settleTrip, withoutVisited } from './saved-trip.js';
 import { toTrip, tripNotFound } from './trip.service.js';
 import type { PlanRequest, RoutedPlan, TripPlannerService } from './trip-planner.service.js';
 
-const DESTINATION_ID = 'destination';
+/** Can never be the id of a stop, because those have no capital letters. */
+const DESTINATION_ID = 'DESTINATION';
 /** "By 00:30", said at 23:50, means tomorrow. "By 16:30", said at 17:00, is too late. */
 const NEXT_DAY_WITHIN_MS = DAY_MS / 4;
 

@@ -18,6 +18,7 @@ export type Candidate = {
 };
 
 export type PlannedStop = {
+  /** Different for every stop, the destination included. */
   id: string;
   accessibleParking?: Strength;
 };
@@ -86,6 +87,10 @@ const PREFERENCE_WORTH_S = 10 * 60;
 const CONFIRMATION_WORTH_S = PREFERENCE_WORTH_S / 2;
 
 export function optimize(problem: Problem, travel: TravelTimes): Optimized {
+  const ids = [...problem.waypoints, problem.destination].map((stop) => stop.id);
+  // Otherwise one of the two would be lost, and still be reported as visited.
+  if (new Set(ids).size < ids.length) throw new Error('Two stops have the same id.');
+
   const direct = travel(ORIGIN, problem.destination.candidate.placeId);
   if (!direct) return { outcome: 'unreachable' };
 

@@ -110,6 +110,20 @@ describe('planning by text', () => {
     expect(broken).toEqual([['arrive_by'], ['visit']]);
   });
 
+  it('never mistakes a stop for the destination, whatever id the model gives it', async () => {
+    const { plan } = await setUp([
+      [geocode('the mall'), search('gas')],
+      [propose('p1', { stops: [stop('destination', ['p3'], { label: 'gas' })] })],
+    ]);
+    const body = await plan('Gas, then the mall');
+    if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
+    const stops = body.options[0].itinerary.stops.map(({ label, place }) => [label, place.name]);
+    expect(stops).toEqual([
+      ['gas', 'Sample Fuel Stop'],
+      ['mall', 'Sample Mall North'],
+    ]);
+  });
+
   it('remembers the question when the user answers it', async () => {
     const { ai, plan } = await setUp([
       [geocode('the mall')],

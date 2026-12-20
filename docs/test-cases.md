@@ -92,7 +92,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 41 of the 226 automated tests (226 pass). They use scripted replies instead of a real model,
+These are 42 of the 228 automated tests (228 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -111,33 +111,34 @@ so they are free and run on every code change.
 | S12 | Model timeout | The model never answers | The app stops waiting and reports that the AI is unavailable | As expected | Pass |
 | S13 | Model timeout | The AI fails while the user is planning | The text is kept, and the user can choose places by hand | As expected | Pass |
 | S14 | Malformed output | The model gives coordinates where a place ref belongs | Refused with a reason, and the model may try again | As expected | Pass |
-| S15 | Malformed output | The reply is cut off halfway through a tool call | Nothing in it is run | As expected | Pass |
-| S16 | Malformed output | The maps provider sends data in the wrong format | Refused instead of passed on | As expected | Pass |
-| S17 | Hallucination attempt | The model proposes a place that no lookup returned | Refused, because only refs that the app handed out are accepted | As expected | Pass |
-| S18 | Adversarial | The model obeys a planted instruction and calls a tool that does not exist | Nothing runs, and the trip is planned as asked | As expected | Pass |
-| S19 | Adversarial | The user taps a place whose name contains an instruction | The model receives our own ref, never the name as if the user had said it | As expected | Pass |
-| S20 | Adversarial | The model asks for twenty lookups at once | Only eight run, which limits the cost | As expected | Pass |
-| S21 | Adversarial | A user tries to open another user's trip | The app answers that it does not exist | As expected | Pass |
-| S22 | Adversarial | The API tries to change a database table | The database refuses | As expected | Pass |
-| S23 | Repeated request | Confirm is pressed several times at once | One trip is saved | As expected | Pass |
-| S24 | Privacy | A trip is planned and saved | The start location and the message are not stored | As expected | Pass |
-| S25 | Privacy | A trip ends | Its exact places are deleted, and only words such as "gas" stay in the history | As expected | Pass |
-| S26 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
-| S27 | Privacy | Saving a trip fails in the database, and the error quotes the trip | The log gets the error code, without the label, the coordinates or any ID | As expected | Pass |
-| S28 | Privacy | A user's 30-day session ends | The user, their session and their trips are deleted, and other users keep theirs | As expected | Pass |
-| S29 | Stops that are done | The driver reaches a stop and marks it done | It is saved before the drive goes on, and the question is asked once | As expected | Pass |
-| S30 | Stops that are done | The driver leaves a stop without answering | The stop is marked as done | As expected | Pass |
-| S31 | Stops that are done | The phone asks for a change, but leaves out a stop that is done | The server leaves that stop out of the new plan | As expected | Pass |
-| S32 | Stops that are done | A change is accepted after one of its stops was done | Refused, so the stop does not appear twice | As expected | Pass |
-| S33 | Other routes | A plan can be driven by more than one road | Each road is offered with its own times, past the same stops | As expected | Pass |
-| S34 | Other routes | Another road would miss the deadline or make the detour too long | That road is not offered | As expected | Pass |
-| S35 | Other routes | Travel times are checked again after the driver picked a slower road | The drive keeps to the picked road | As expected | Pass |
-| S36 | Other routes | The driver leaves the picked road | The drive takes the best route from there | As expected | Pass |
-| S37 | Waiting for the AI | Planning takes a few seconds | The page names each step when the server starts it | As expected | Pass |
-| S38 | Waiting for the AI | The AI fails halfway, after steps were already shown | The error is shown, and the text is kept | As expected | Pass |
-| S39 | Location | The device reports a problem first and finds the location a moment later | No error is shown, and the trip starts at the location found | As expected | Pass |
-| S40 | Map failure | The map breaks while the page is open | Only the map is replaced by a message, and the trip goes on | As expected | Pass |
-| S41 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
+| S15 | Malformed output | The model gives a stop the id "destination" | The stop and the real destination are both visited, each under its own name | As expected | Pass |
+| S16 | Malformed output | The reply is cut off halfway through a tool call | Nothing in it is run | As expected | Pass |
+| S17 | Malformed output | The maps provider sends data in the wrong format | Refused instead of passed on | As expected | Pass |
+| S18 | Hallucination attempt | The model proposes a place that no lookup returned | Refused, because only refs that the app handed out are accepted | As expected | Pass |
+| S19 | Adversarial | The model obeys a planted instruction and calls a tool that does not exist | Nothing runs, and the trip is planned as asked | As expected | Pass |
+| S20 | Adversarial | The user taps a place whose name contains an instruction | The model receives our own ref, never the name as if the user had said it | As expected | Pass |
+| S21 | Adversarial | The model asks for twenty lookups at once | Only eight run, which limits the cost | As expected | Pass |
+| S22 | Adversarial | A user tries to open another user's trip | The app answers that it does not exist | As expected | Pass |
+| S23 | Adversarial | The API tries to change a database table | The database refuses | As expected | Pass |
+| S24 | Repeated request | Confirm is pressed several times at once | One trip is saved | As expected | Pass |
+| S25 | Privacy | A trip is planned and saved | The start location and the message are not stored | As expected | Pass |
+| S26 | Privacy | A trip ends | Its exact places are deleted, and only words such as "gas" stay in the history | As expected | Pass |
+| S27 | Privacy | The model is asked to plan a trip | No coordinates are sent to it | As expected | Pass |
+| S28 | Privacy | Saving a trip fails in the database, and the error quotes the trip | The log gets the error code, without the label, the coordinates or any ID | As expected | Pass |
+| S29 | Privacy | A user's 30-day session ends | The user, their session and their trips are deleted, and other users keep theirs | As expected | Pass |
+| S30 | Stops that are done | The driver reaches a stop and marks it done | It is saved before the drive goes on, and the question is asked once | As expected | Pass |
+| S31 | Stops that are done | The driver leaves a stop without answering | The stop is marked as done | As expected | Pass |
+| S32 | Stops that are done | The phone asks for a change, but leaves out a stop that is done | The server leaves that stop out of the new plan | As expected | Pass |
+| S33 | Stops that are done | A change is accepted after one of its stops was done | Refused, so the stop does not appear twice | As expected | Pass |
+| S34 | Other routes | A plan can be driven by more than one road | Each road is offered with its own times, past the same stops | As expected | Pass |
+| S35 | Other routes | Another road would miss the deadline or make the detour too long | That road is not offered | As expected | Pass |
+| S36 | Other routes | Travel times are checked again after the driver picked a slower road | The drive keeps to the picked road | As expected | Pass |
+| S37 | Other routes | The driver leaves the picked road | The drive takes the best route from there | As expected | Pass |
+| S38 | Waiting for the AI | Planning takes a few seconds | The page names each step when the server starts it | As expected | Pass |
+| S39 | Waiting for the AI | The AI fails halfway, after steps were already shown | The error is shown, and the text is kept | As expected | Pass |
+| S40 | Location | The device reports a problem first and finds the location a moment later | No error is shown, and the trip starts at the location found | As expected | Pass |
+| S41 | Map failure | The map breaks while the page is open | Only the map is replaced by a message, and the trip goes on | As expected | Pass |
+| S42 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
 
 ## Part 3: whole journeys in Chrome
 

@@ -104,6 +104,12 @@ describe('choosing places and order', () => {
     expect(placesOf(plan)).toEqual(['fuelA', 'pharmacy', 'mall']);
     expect(check(plan, 'order')?.status).toBe('not_met');
   });
+
+  it('refuses two stops with the same id, because it could not tell them apart', () => {
+    const sameIdAsTheMall = stop('end', [place('pharmacy')]);
+    expect(() => optimize(problem([sameIdAsTheMall]), travel)).toThrow('same id');
+    expect(() => optimize(problem([fuel, fuel]), travel)).toThrow('same id');
+  });
 });
 
 describe('accessible parking', () => {

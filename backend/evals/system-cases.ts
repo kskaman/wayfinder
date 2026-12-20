@@ -91,6 +91,12 @@ export const SYSTEM_CASES: SystemCase[] = [
   },
   {
     topic: 'Malformed output',
+    situation: 'The model gives a stop the id "destination"',
+    expected: 'The stop and the real destination are both visited, each under its own name',
+    test: 'planning by text never mistakes a stop for the destination, whatever id the model gives it',
+  },
+  {
+    topic: 'Malformed output',
     situation: 'The reply is cut off halfway through a tool call',
     expected: 'Nothing in it is run',
     test: 'when the model gets something wrong never acts on a truncated reply',
