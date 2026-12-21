@@ -20,12 +20,6 @@ export const shareDone = (startedAt: number, durationMs: number, now: number) =>
 /** Fast at first, then slowing down into place. */
 export const easeOut = (share: number) => 1 - (1 - share) ** 3;
 
-/** Degrees clockwise from north. */
-export function headingOf(from: Coordinates, to: Coordinates) {
-  const east = (to.lng - from.lng) * Math.cos((from.lat * Math.PI) / 180);
-  return (Math.atan2(east, to.lat - from.lat) * 180) / Math.PI;
-}
-
 /** How far to turn, the short way round: from 350 to 10 degrees is 20, not -340. */
 export const turnBetween = (from: number, to: number) => ((((to - from) % 360) + 540) % 360) - 180;
 

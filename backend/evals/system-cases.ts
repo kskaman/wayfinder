@@ -43,6 +43,12 @@ export const SYSTEM_CASES: SystemCase[] = [
   },
   {
     topic: 'Route changes',
+    situation: 'The driver leaves the route on purpose and keeps going',
+    expected: 'The new route goes on in that direction, instead of beginning with a U-turn',
+    test: 'routes starts the way the car is going, except on roads the driver picked',
+  },
+  {
+    topic: 'Route changes',
     situation: 'One stray GPS reading, then a weak signal',
     expected: 'No new route is requested',
     test: 'is not fooled by one stray reading or by a weak signal',
@@ -310,6 +316,12 @@ export const SYSTEM_CASES: SystemCase[] = [
     situation: 'The driver switches to another app, then back to the drive',
     expected: 'The screen is kept on again',
     test: 'takes the lock again when the page is back in view',
+  },
+  {
+    topic: 'Location',
+    situation: 'The phone stops reporting without an error, as after a long wait in a parked car',
+    expected: 'The app asks it again within 20 seconds, and follows the car from there',
+    test: 'asks the phone again when it goes silent, and follows the car from there',
   },
   {
     topic: 'Map failure',

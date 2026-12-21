@@ -13,7 +13,6 @@ import type { MapsProvider } from './maps-provider.js';
 import { toGrid, toRoute } from './route-utils.js';
 
 const SEARCH_URL = 'https://api.tomtom.com/search/2/search';
-const ADDRESS_URL = 'https://api.tomtom.com/search/2/reverseGeocode';
 const ROUTE_URL = 'https://api.tomtom.com/routing/1/calculateRoute';
 const MATRIX_URL = 'https://api.tomtom.com/routing/matrix/2';
 
@@ -48,9 +47,15 @@ const searchSchema = z.object({
   ),
 });
 
-/** At most one result. Where there is no address, it can be a street or a town. */
-const addressSchema = z.object({
-  addresses: z.array(z.object({ address: z.object({ freeformAddress: z.string() }) })),
+/** Results that have a house number. Others name only the street, or only the town. */
+const HOUSES = ['Point Address', 'Address Range'];
+/** An address further away than this is not where the user is. */
+const ADDRESS_RADIUS_M = 250;
+
+const addressesSchema = z.object({
+  results: z.array(
+    z.object({ type: z.string(), address: z.object({ freeformAddress: z.string() }) }),
+  ),
 });
 
 /** TomTom reads these as part of a name: "gas" finds Subway restaurants at gas stations. */
@@ -179,8 +184,12 @@ export class TomTomMapsProvider implements MapsProvider {
     );
   }
 
-  async computeRoute(points: Coordinates[], roads?: Coordinates[][]): Promise<Route | null> {
-    const [route] = await this.requestRoutes(points, { roads });
+  async computeRoute(
+    points: Coordinates[],
+    roads?: Coordinates[][],
+    headingDeg?: number,
+  ): Promise<Route | null> {
+    const [route] = await this.requestRoutes(points, { roads, headingDeg });
     return route ?? null;
   }
 
@@ -190,7 +199,11 @@ export class TomTomMapsProvider implements MapsProvider {
 
   private async requestRoutes(
     points: Coordinates[],
-    { alternatives = 0, roads }: { alternatives?: number; roads?: Coordinates[][] },
+    {
+      alternatives = 0,
+      roads,
+      headingDeg,
+    }: { alternatives?: number; roads?: Coordinates[][]; headingDeg?: number },
   ): Promise<Route[]> {
     // With roads to keep to, TomTom wants the stops as positions along them.
     const ends = roads ? [points[0]!, points.at(-1)!] : points;
@@ -202,6 +215,11 @@ export class TomTomMapsProvider implements MapsProvider {
     url.searchParams.set('travelMode', 'car');
     url.searchParams.set('sectionType', 'traffic');
     if (alternatives) url.searchParams.set('maxAlternatives', String(alternatives));
+    // Without it, the shortest way after a wrong turn often begins with a U-turn. Roads to keep to
+    // already say which way to go.
+    if (headingDeg !== undefined && !roads) {
+      url.searchParams.set('vehicleHeading', String(headingDeg));
+    }
 
     const response = await this.fetchFn(url, {
       ...(roads && {
@@ -276,16 +294,23 @@ export class TomTomMapsProvider implements MapsProvider {
     return toGrid(cells, from.length, to.length);
   }
 
+  /**
+   * A search for coordinates alone finds the addresses closest to them. It needs no access to
+   * TomTom's separate Reverse Geocoding API, which a key that may search often does not have.
+   */
   async findAddress({ lat, lng }: Coordinates): Promise<string | null> {
-    const url = new URL(`${ADDRESS_URL}/${lat.toFixed(6)},${lng.toFixed(6)}.json`);
+    const url = new URL(`${SEARCH_URL}/${lat.toFixed(6)},${lng.toFixed(6)}.json`);
     url.searchParams.set('key', this.apiKey);
+    url.searchParams.set('idxSet', 'PAD,Addr,Str');
+    url.searchParams.set('radius', String(ADDRESS_RADIUS_M));
 
     const response = await this.fetchFn(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
     if (!response.ok) {
-      throw new Error(`TomTom Reverse Geocode responded with HTTP ${response.status}`);
+      throw new Error(`TomTom address search responded with HTTP ${response.status}`);
     }
 
-    const [found] = addressSchema.parse(await response.json()).addresses;
+    const { results } = addressesSchema.parse(await response.json());
+    const found = results.find(({ type }) => HOUSES.includes(type)) ?? results[0];
     return found?.address.freeformAddress.trim() || null;
   }
 }

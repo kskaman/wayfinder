@@ -119,7 +119,7 @@ accept that before you can save the trip.
 TomTom's terms do not allow its results to be stored. The app keeps the places of a trip only while
 they are needed to drive it: until the trip ends, and never for more than a day. After that the
 history shows what you call each stop, such as "gas", and where the trip started: the name of a place
-you chose, or the street address TomTom finds for your location. That address is a TomTom result kept
+you chose, or the street address TomTom finds nearest to you. That address is a TomTom result kept
 with the trip, so it needs TomTom's agreement before any public release. The terms also ask for a
 separate agreement before an app may give live turn-by-turn directions, so Wayfinder does not have
 them.
@@ -136,8 +136,9 @@ The Plan page asks for your location when it opens, marks it on the map and uses
 
 While driving, the browser itself works out progress, arrival times and wrong turns. Arrival times
 count from the current time, so they move on even while you wait in a parked car. It sends the
-position to the server only to get a route: at the start, after leaving the route, and about every
-five minutes for new travel times. The position is never stored.
+position and direction to the server only to get a route: at the start, after leaving the route, and
+about every five minutes for new travel times. The position is never stored. If you leave the route and
+keep going, the new route goes on from there instead of turning you around.
 
 A plan shows up to three routes past the same stops. Tap one in the list or on the map. The drive keeps
 to it until you leave it, and then takes the best route. A route that would miss your deadline is not

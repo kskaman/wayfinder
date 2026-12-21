@@ -12,7 +12,7 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 | --- | --- | --- |
 | Location found when the Plan page opens | In the browser, to show it on the map and as the start. Sent to the API only with a plan, or with a place search, to find places nearby | Until the page is closed |
 | Starting location of a plan or change | In the API's memory as part of a conversation. Never in the database | Up to 2 hours, or until restart |
-| Position while driving | In the browser. Sent to the API only to get a route or change the trip | Not kept, except as the start of a change |
+| Position and direction while driving | In the browser. Sent to the API only to get a route or change the trip | Not kept, except as the start of a change |
 | What the user types, and the places found | Same conversation, in memory | Same |
 | Places the user finds by hand | In the API's memory, so that one can be chosen by its ID | Same |
 | Session | Database: a random user ID and a hash of the cookie's token | 30 days from the first visit. Then both are deleted within about a day |
@@ -25,7 +25,7 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 
 A **label** is what the user calls a stop, such as "gas". When they choose from a list, it can be the
 name of the place, such as "Avalon Mall". The label of the start is the name of the place it starts
-at. When the trip starts at the user's location, it is the street address that TomTom finds there,
+at. When the trip starts at the user's location, it is the nearest street address that TomTom finds,
 which can be the user's home. The coordinates of the start are never stored.
 
 Exact places are removed when a trip is completed or cancelled. A job that runs at startup and every
@@ -42,7 +42,7 @@ trips.
 | Company | Receives | Never receives |
 | --- | --- | --- |
 | Anthropic | The user's words, local time, names and addresses of places found, distance in whole kilometres, the current trip | Coordinates, user or session ID |
-| TomTom, from the server | Search words written by the model or the user, coordinates of the start and stops, position when a route is requested while driving, and the roads to keep to if the driver picked some | User or session ID, the conversation |
+| TomTom, from the server | Search words written by the model or the user, coordinates of the start and stops, position and direction when a route is requested while driving, and the roads to keep to if the driver picked some | User or session ID, the conversation |
 | TomTom, from the browser | Map tile requests, which show the visitor's IP address and the area viewed. With location allowed, that is the area around the user as soon as the app opens | Trips or messages |
 | Tailscale, only if the app is opened on a phone through it | The names of the user's devices. The computer's name also appears in a public log of HTTPS certificates | What is sent, which is encrypted between the phone and the computer |
 

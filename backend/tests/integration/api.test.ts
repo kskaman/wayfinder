@@ -1,7 +1,7 @@
 import { MAX_STOPS } from '@wayfinder/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { MAPS_RATE_LIMIT } from '../../src/config/constants.js';
 import { db, pool } from '../../src/db/client.js';
@@ -176,6 +176,16 @@ describe('directions', () => {
     expect(body.route.path).toEqual([origin, beside, fuel, mall]);
     expect(body.route.durationS).toBeGreaterThan(fastest.durationS);
     expect(body.route.legs[1]).toEqual(fastest.legs[1]);
+  });
+
+  it('tells the maps provider which way the car is going', async () => {
+    const maps = new SimulatedMapsProvider();
+    const computeRoute = vi.spyOn(maps, 'computeRoute');
+    app = createApp({ maps, ai: null });
+    const send = (headingDeg: number) => getDirections({ origin, stops: [mall], headingDeg });
+    expect((await send(270)).status).toBe(200);
+    expect(computeRoute).toHaveBeenCalledWith([origin, mall], undefined, 270);
+    expect((await send(360)).status).toBe(400);
   });
 
   it('says so when no road connects the places', async () => {

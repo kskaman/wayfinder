@@ -11,12 +11,18 @@ import { AppError } from '../utils/app-error.js';
 export class DirectionsService {
   constructor(private readonly maps: MapsProvider) {}
 
-  async getDirections({ origin, stops, roads }: DirectionsRequest): Promise<DirectionsResponse> {
-    return { source: this.maps.source, route: await this.computeRoute([origin, ...stops], roads) };
+  async getDirections(request: DirectionsRequest): Promise<DirectionsResponse> {
+    const { origin, stops, roads, headingDeg } = request;
+    const route = await this.computeRoute([origin, ...stops], roads, headingDeg);
+    return { source: this.maps.source, route };
   }
 
-  async computeRoute(points: Coordinates[], roads?: Coordinates[][]): Promise<Route> {
-    const route = await this.maps.computeRoute(points, roads).catch(reportOutage);
+  async computeRoute(
+    points: Coordinates[],
+    roads?: Coordinates[][],
+    headingDeg?: number,
+  ): Promise<Route> {
+    const route = await this.maps.computeRoute(points, roads, headingDeg).catch(reportOutage);
     if (!route) throw noRoute();
     return route;
   }

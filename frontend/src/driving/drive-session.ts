@@ -1,6 +1,8 @@
 import type { Coordinates, Route } from '@wayfinder/shared';
 import {
+  distanceM,
   estimate,
+  headingOf,
   joinRoute,
   leaveStop,
   measureRoute,
@@ -36,11 +38,15 @@ export type DriveState = {
   change?: { reason: 'left_route' | 'new_times'; arriveAt: number; laterByS: number };
 };
 
-/** With `roads`, the route keeps to them instead of looking for the fastest ones. */
+/**
+ * With `roads`, the route keeps to them instead of looking for the fastest ones. Otherwise it goes
+ * on in the direction of `headingDeg`, instead of beginning with a U-turn.
+ */
 export type GetRoute = (
   origin: Coordinates,
   stops: DriveStop[],
   roads?: Coordinates[][],
+  headingDeg?: number,
 ) => Promise<Route>;
 
 type SessionOptions = {
@@ -54,6 +60,8 @@ type SessionOptions = {
 
 /** Above this, the position is too vague to say whether the driver left the route. */
 const WEAK_SIGNAL_M = 100;
+/** Positions of a parked phone wander, so a direction needs a clear move. */
+const CLEAR_MOVE_M = 20;
 /** Limits cost, and keeps a failing service from being asked again and again. */
 const REQUEST_GAP_MS = 10_000;
 /** Traffic changes, so travel times are checked again while driving. */
@@ -66,6 +74,9 @@ export class DriveSession {
   private state: DriveState;
   private readonly listeners = new Set<() => void>();
   private lastRequestAt = -Infinity;
+  /** The way the driver is going. Not known until they have moved. */
+  private headingDeg?: number;
+  private headingFrom?: Coordinates;
   private readonly now: () => number;
   private readonly isSimulated: boolean;
   /** Only for the first request. After that, the current route says whether it was chosen. */
@@ -102,6 +113,7 @@ export class DriveSession {
       this.update({ isWeakSignal });
     } else {
       const { route, progress } = this.state;
+      this.updateHeading(fix);
       this.update({
         fix,
         isWeakSignal,
@@ -187,7 +199,7 @@ export class DriveSession {
     this.update({ isFindingRoute: true });
     try {
       const roads = reason === 'new_times' ? this.chosenRoads(origin) : undefined;
-      const found = await this.getRoute(origin, stops, roads);
+      const found = await this.getRoute(origin, stops, roads, this.headingDeg);
       const route = { ...measureRoute(origin, stops, found), isChosen: roads !== undefined };
       const { progress, nextNumber } = this.state;
       // A stop was reached, or the trip was changed, while this route was being made.
@@ -231,6 +243,13 @@ export class DriveSession {
     const laterByS = (arriveAt - estimate(oldRoute, progress, time).arriveAt) / 1000;
     const isWorthTelling = reason === 'left_route' || Math.abs(laterByS) >= WORTH_TELLING_S;
     return { ...next, change: isWorthTelling ? { reason, arriveAt, laterByS } : change };
+  }
+
+  private updateHeading({ location, accuracyM }: Fix) {
+    const from = (this.headingFrom ??= location);
+    if (distanceM(from, location) < Math.max(CLEAR_MOVE_M, 2 * accuracyM)) return;
+    this.headingDeg = (Math.round(headingOf(from, location)) + 360) % 360;
+    this.headingFrom = location;
   }
 
   /** The last position's time, or later if the phone has reported none since. */

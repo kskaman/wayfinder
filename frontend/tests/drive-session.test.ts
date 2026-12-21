@@ -1,6 +1,6 @@
 import { MAX_ROAD_POINTS, type Coordinates, type Route } from '@wayfinder/shared';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DriveSession } from '../src/driving/drive-session';
+import { DriveSession, type GetRoute } from '../src/driving/drive-session';
 import { simulateDrive } from '../src/driving/position-sources';
 import {
   distanceM,
@@ -69,7 +69,7 @@ async function startDrive({
 }: { from?: Coordinates; chosenRoute?: Route } = {}) {
   const stops = [gas, mall];
   let clock = 0;
-  const getRoute = vi.fn(async (origin: Coordinates, to: DriveStop[], roads?: Coordinates[][]) =>
+  const getRoute = vi.fn<GetRoute>(async (origin, to, roads) =>
     roads ? routeAlong(roads) : straightRoute(origin, to),
   );
   const session = new DriveSession(stops, getRoute, { chosenRoute, now: () => clock });
@@ -146,8 +146,31 @@ it('plans again from the current position after a wrong turn, to the stops that 
 
   const state = await move(at(1000, 300));
   expect(getRoute).toHaveBeenCalledTimes(2);
-  expect(getRoute).toHaveBeenLastCalledWith(at(1000, 300), [gas, mall], undefined);
+  // Going north, which is heading 0. Without it, the new route could start with a U-turn.
+  expect(getRoute).toHaveBeenLastCalledWith(at(1000, 300), [gas, mall], undefined, 0);
   expect(state.change?.reason).toBe('left_route');
+});
+
+it('knows which way the driver goes only once they have clearly moved', async () => {
+  const { session, move, getRoute } = await startDrive();
+  const headingSent = async () => {
+    session.changeStops([gas, mall]);
+    await Promise.resolve();
+    return getRoute.mock.lastCall![3];
+  };
+  // A parked phone wanders a little, more so with a vague position.
+  await move(at(15));
+  expect(await headingSent()).toBeUndefined();
+  await move(at(-60), { accuracyM: 50 });
+  expect(await headingSent()).toBeUndefined();
+
+  await move(at(100));
+  expect(await headingSent()).toBe(90);
+  await move(at(60));
+  expect(await headingSent()).toBe(270);
+  // Waiting at a red light does not turn the car.
+  await move(at(62), { afterS: 60 });
+  expect(await headingSent()).toBe(270);
 });
 
 it('is not fooled by one stray reading or by a weak signal', async () => {
@@ -275,7 +298,7 @@ it('gives up the picked roads once the driver leaves them', async () => {
   const { move, getRoute, session } = await startDrive({ chosenRoute: northRoad });
   await move(at(0, 500), { afterS: 60 });
   for (const east of [100, 200, 300]) await move(at(east, 500));
-  expect(getRoute).toHaveBeenLastCalledWith(at(300, 500), [gas, mall], undefined);
+  expect(getRoute).toHaveBeenLastCalledWith(at(300, 500), [gas, mall], undefined, 90);
   expect(session.getState().route!.isChosen).toBe(false);
   await move(at(310, 490), { afterS: 301 });
   expect(getRoute.mock.lastCall![2]).toBeUndefined();

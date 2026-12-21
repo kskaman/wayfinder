@@ -39,6 +39,8 @@ export const directionsRequestSchema = z
      * taken from a route that this API returned.
      */
     roads: z.array(z.array(coordinatesSchema).min(2).max(MAX_ROAD_POINTS)).optional(),
+    /** The way the car is going, in degrees clockwise from north. */
+    headingDeg: z.number().int().min(0).max(359).optional(),
   })
   .refine(({ stops, roads }) => !roads || roads.length === stops.length, {
     message: 'Send one road for each stop',

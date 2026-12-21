@@ -146,6 +146,10 @@ To keep to roads that the driver picked, add `roads`: one line of 2 to 100 point
 from the `path` of an earlier route. The answer follows them with current travel times, even if other
 roads are faster.
 
+While driving, `headingDeg` says which way the car is going, from 0 to 359 degrees clockwise from north.
+The route then goes on in that direction instead of beginning with a U-turn. It has no effect together
+with `roads`, which already say where to go.
+
 ## Plans
 
 ### From a sentence

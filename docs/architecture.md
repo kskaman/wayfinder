@@ -255,6 +255,14 @@ than 40 m away), after a change, and about every five minutes for new traffic. T
 stored. Arrival times count from the current time, not from the last position: a parked phone may
 report nothing new for minutes, but the deadline still comes closer.
 
+A request for a route also says which way the car is going, worked out from its last 20 m or more.
+Without that, TomTom takes the shortest way, and after a wrong turn that often begins with a U-turn. In
+a check on six points of a real road, every route began with a U-turn before and none did after.
+
+A phone can stop reporting its position without an error. This happened on a real drive, after a wait
+in a parked car. After 15 seconds of silence, and whenever the page comes back into view, the app
+starts listening again.
+
 If the driver picked another road than the best one, the drive keeps to it. Each request for new times
 sends those roads along, and TomTom calculates the same route again in current traffic. Leaving them
 gives them up: from then on the drive takes the best route.

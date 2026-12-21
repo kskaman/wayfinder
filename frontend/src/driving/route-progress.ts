@@ -79,6 +79,12 @@ export function distanceM(from: Coordinates, to: Coordinates) {
   return Math.hypot(x, y);
 }
 
+/** Degrees clockwise from north. */
+export function headingOf(from: Coordinates, to: Coordinates) {
+  const { x, y } = offsetM(from, to);
+  return (Math.atan2(x, y) * 180) / Math.PI;
+}
+
 /** The point `sideM` meters to the right of the way from one point to another. */
 export function pointBeside(from: Coordinates, to: Coordinates, sideM: number): Coordinates {
   const { x, y } = offsetM(from, to);

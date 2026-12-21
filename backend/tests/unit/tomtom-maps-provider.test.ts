@@ -169,6 +169,17 @@ describe('routes', () => {
     ]);
   });
 
+  it('starts the way the car is going, except on roads the driver picked', async () => {
+    const summary = { trafficDelayInSeconds: 0 };
+    const headingSent = async (roads?: (typeof a)[][]) => {
+      const fetchFn = respondWith({ routes: [{ legs: [leg(1, 1)], summary }] });
+      await new TomTomMapsProvider('key', fetchFn).computeRoute([a, b], roads, 270);
+      return new URL(String(fetchFn.mock.calls[0]![0])).searchParams.get('vehicleHeading');
+    };
+    expect(await headingSent()).toBe('270');
+    expect(await headingSent([[a, b]])).toBeNull();
+  });
+
   it('rejects a route with a missing leg', async () => {
     const provider = new TomTomMapsProvider(
       'key',
@@ -234,26 +245,31 @@ describe('travel times', () => {
 
 describe('addresses', () => {
   const here = { lat: 47.561, lng: -52.712 };
-  const found = (freeformAddress: string) => ({
-    summary: { numResults: 1 },
-    addresses: [{ address: { freeformAddress }, position: '47.561,-52.712' }],
+  const found = (type: string, freeformAddress: string) => ({ type, address: { freeformAddress } });
+  const house = found('Point Address', "12 Water Street, St. John's NL A1C 1A1");
+  const street = found('Street', "Water Street, St. John's NL");
+  const findAddress = (...results: unknown[]) =>
+    new TomTomMapsProvider('key', respondWith({ results })).findAddress(here);
+
+  it('looks for an address close to the position, with the API that finds places', async () => {
+    const fetchFn = respondWith({ results: [house] });
+    await new TomTomMapsProvider('key', fetchFn).findAddress(here);
+    const url = new URL(String(fetchFn.mock.calls[0]![0]));
+    // A key that may search is often not allowed to use the separate Reverse Geocoding API.
+    expect(url.origin + url.pathname).toBe(
+      'https://api.tomtom.com/search/2/search/47.561000,-52.712000.json',
+    );
+    expect(Number(url.searchParams.get('radius'))).toBeLessThanOrEqual(250);
   });
 
-  it('gives the address at a position on one line', async () => {
-    const fetchFn = respondWith(found("12 Water Street, St. John's NL A1C 1A1"));
-    const address = await new TomTomMapsProvider('key', fetchFn).findAddress(here);
-
-    expect(address).toBe("12 Water Street, St. John's NL A1C 1A1");
-    const url = new URL(String(fetchFn.mock.calls[0]![0]));
-    expect(url.host).toBe('api.tomtom.com');
-    expect(url.pathname).toBe('/search/2/reverseGeocode/47.561000,-52.712000.json');
-    expect(url.searchParams.getAll('key')).toEqual(['key']);
+  it('prefers an address with a house number, then a street', async () => {
+    expect(await findAddress(street, house)).toBe("12 Water Street, St. John's NL A1C 1A1");
+    expect(await findAddress(street)).toBe("Water Street, St. John's NL");
   });
 
   it('gives null where there is no address', async () => {
-    const provider = (body: unknown) => new TomTomMapsProvider('key', respondWith(body));
-    expect(await provider({ addresses: [] }).findAddress(here)).toBeNull();
-    expect(await provider(found(' ')).findAddress(here)).toBeNull();
+    expect(await findAddress()).toBeNull();
+    expect(await findAddress(found('Street', ' '))).toBeNull();
   });
 
   it('fails without revealing the key', async () => {

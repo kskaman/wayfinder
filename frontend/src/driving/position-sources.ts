@@ -5,23 +5,64 @@ import { measureRoute, pointAt, pointBeside, type DriveRoute } from './route-pro
 /** Two ways to feed positions into a drive. The drive itself cannot tell them apart. */
 export type PositionSource = { stop: () => void };
 
+/** A phone reports about once a second. After this long without a word, it is asked again. */
+const SILENT_MS = 15_000;
+const CHECK_SILENCE_MS = 5_000;
+/** Shorter than the above, so that a phone without a position is noticed before it is asked again. */
+const POSITION_TIMEOUT_MS = 10_000;
+
+/**
+ * Listens to the device. A phone can stop reporting without an error, for example after a long
+ * wait in a parked car or after the page was hidden. Only asking it again brings the position back.
+ */
 export function watchDevice(session: DriveSession): PositionSource {
   if (!('geolocation' in navigator)) {
     session.onLocationProblem('unavailable');
     return { stop: () => {} };
   }
-  const id = navigator.geolocation.watchPosition(
-    ({ coords, timestamp }) =>
-      session.onFix({
-        location: { lat: coords.latitude, lng: coords.longitude },
-        accuracyM: coords.accuracy,
-        at: timestamp,
-      }),
-    (error) =>
-      session.onLocationProblem(error.code === error.PERMISSION_DENIED ? 'denied' : 'unavailable'),
-    { enableHighAccuracy: true, timeout: 20_000, maximumAge: 2_000 },
-  );
-  return { stop: () => navigator.geolocation.clearWatch(id) };
+  let id: number | undefined;
+  let heardAt = 0;
+  let isDenied = false;
+
+  const stopListening = () => {
+    if (id !== undefined) navigator.geolocation.clearWatch(id);
+  };
+  const listen = () => {
+    stopListening();
+    heardAt = Date.now();
+    id = navigator.geolocation.watchPosition(
+      ({ coords, timestamp }) => {
+        heardAt = Date.now();
+        session.onFix({
+          location: { lat: coords.latitude, lng: coords.longitude },
+          accuracyM: coords.accuracy,
+          at: timestamp,
+        });
+      },
+      (error) => {
+        isDenied = error.code === error.PERMISSION_DENIED;
+        session.onLocationProblem(isDenied ? 'denied' : 'unavailable');
+      },
+      { enableHighAccuracy: true, timeout: POSITION_TIMEOUT_MS, maximumAge: 2_000 },
+    );
+  };
+  const canListen = () => document.visibilityState === 'visible' && !isDenied;
+  const onVisibilityChange = () => {
+    if (canListen()) listen();
+  };
+
+  listen();
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  const timer = setInterval(() => {
+    if (canListen() && Date.now() - heardAt >= SILENT_MS) listen();
+  }, CHECK_SILENCE_MS);
+  return {
+    stop: () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopListening();
+    },
+  };
 }
 
 export const SIMULATED_SPEED = 10;

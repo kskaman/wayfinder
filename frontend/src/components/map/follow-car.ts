@@ -1,6 +1,6 @@
 import type { Coordinates } from '@wayfinder/shared';
 import { Marker, type Map, type MapLibreEvent, type PaddingOptions } from 'maplibre-gl';
-import { distanceM, pathUntil, pointAt } from '../../driving/route-progress';
+import { distanceM, headingOf, pathUntil, pointAt } from '../../driving/route-progress';
 import {
   CAR_CLASS,
   CAR_ICON,
@@ -14,7 +14,7 @@ import {
   type Car,
 } from './map-config';
 import { drawDriven } from './map-layers';
-import { easeOut, headingOf, mix, mixPoints, shareDone, turnBetween } from './map-motion';
+import { easeOut, mix, mixPoints, shareDone, turnBetween } from './map-motion';
 
 /** The car points along the road this far ahead, so it turns with the road. */
 const LOOK_AHEAD_M = 15;
