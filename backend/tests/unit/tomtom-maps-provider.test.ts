@@ -231,3 +231,35 @@ describe('travel times', () => {
     await expect(travelTimes([cell(0, 0, summary)])).rejects.toThrow('incomplete');
   });
 });
+
+describe('addresses', () => {
+  const here = { lat: 47.561, lng: -52.712 };
+  const found = (freeformAddress: string) => ({
+    summary: { numResults: 1 },
+    addresses: [{ address: { freeformAddress }, position: '47.561,-52.712' }],
+  });
+
+  it('gives the address at a position on one line', async () => {
+    const fetchFn = respondWith(found("12 Water Street, St. John's NL A1C 1A1"));
+    const address = await new TomTomMapsProvider('key', fetchFn).findAddress(here);
+
+    expect(address).toBe("12 Water Street, St. John's NL A1C 1A1");
+    const url = new URL(String(fetchFn.mock.calls[0]![0]));
+    expect(url.host).toBe('api.tomtom.com');
+    expect(url.pathname).toBe('/search/2/reverseGeocode/47.561000,-52.712000.json');
+    expect(url.searchParams.getAll('key')).toEqual(['key']);
+  });
+
+  it('gives null where there is no address', async () => {
+    const provider = (body: unknown) => new TomTomMapsProvider('key', respondWith(body));
+    expect(await provider({ addresses: [] }).findAddress(here)).toBeNull();
+    expect(await provider(found(' ')).findAddress(here)).toBeNull();
+  });
+
+  it('fails without revealing the key', async () => {
+    const provider = new TomTomMapsProvider('secret', respondWith({}, 403));
+    const error = await provider.findAddress(here).catch((e: unknown) => e);
+    expect(String(error)).toContain('403');
+    expect(String(error)).not.toContain('secret');
+  });
+});

@@ -222,6 +222,7 @@ it('shows the start the user named, and starts the trip there', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: 'Start trip now' }));
   await screen.findByText('Drive page');
+  expect(sent[1]!.body).toMatchObject({ startLabel: 'Test Airport' });
   expect(drivePageState).toMatchObject({ start: { title: 'Test Airport', location: start } });
 });
 

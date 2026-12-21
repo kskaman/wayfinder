@@ -17,18 +17,22 @@ There are no accounts. Wayfinder never asks for a name, email or phone number.
 | Places the user finds by hand | In the API's memory, so that one can be chosen by its ID | Same |
 | Session | Database: a random user ID and a hash of the cookie's token | 30 days from the first visit. Then both are deleted within about a day |
 | Saved trip: stop labels, deadline, longest detour, visit lengths, accessible-parking needs, which stops are done (not when), status | Database | Until the user deletes it, or their session ends |
+| Where a saved trip starts: the name of a place the user chose, or else the street address of their location | Database, as the label of the start | Until the user deletes the trip, or their session ends |
 | The plan that a trip was started from, with its route | The browser tab | Until the tab is closed |
 | Exact places of a trip: place ID and coordinates | Database | Until the trip ends, at most one day |
 | Measurements of AI calls: step, time, tokens, cost, error code | Database, with no user ID, text or location | No limit set yet |
 | Request log: time, method, path, status | Server output | Not written to a file by the app |
 
 A **label** is what the user calls a stop, such as "gas". When they choose from a list, it can be the
-name of the place, such as "Avalon Mall".
+name of the place, such as "Avalon Mall". The label of the start is the name of the place it starts
+at. When the trip starts at the user's location, it is the street address that TomTom finds there,
+which can be the user's home. The coordinates of the start are never stored.
 
 Exact places are removed when a trip is completed or cancelled. A job that runs at startup and every
 hour removes any that are more than a day old. This also follows TomTom's terms, which do not allow
 search results to be stored. Keeping them for the length of a trip is our reading of what driving it
-requires, and it should be confirmed with TomTom before any public release.
+requires, and it should be confirmed with TomTom before any public release. The street address of a
+start is a TomTom result that stays with the trip in the history, so it needs TomTom's agreement too.
 
 A second job, at startup and once a day, deletes users whose session has ended, together with their
 trips.

@@ -14,6 +14,7 @@ import { DAY_MS } from '../../src/config/constants.js';
 import { db, pool } from '../../src/db/client.js';
 import { evaluationEvents, trips, tripStops, users } from '../../src/db/schema.js';
 import { tripModel } from '../../src/models/trip.model.js';
+import type { MapsProvider } from '../../src/providers/maps/index.js';
 import { SimulatedMapsProvider } from '../../src/providers/maps/simulated-maps-provider.js';
 import { toDeadline } from '../../src/services/plan.service.js';
 import {
@@ -35,9 +36,12 @@ afterAll(() => pool.end());
 
 const start = { lat: 47.56, lng: -52.71 };
 
-async function setUp(steps: ConstructorParameters<typeof ScriptedAi>[0] | null) {
+async function setUp(
+  steps: ConstructorParameters<typeof ScriptedAi>[0] | null,
+  maps: MapsProvider = new SimulatedMapsProvider(),
+) {
   const ai = steps && new ScriptedAi(steps);
-  const app = createApp({ maps: new SimulatedMapsProvider(), ai });
+  const app = createApp({ maps, ai });
   const signIn = async () => {
     const agent = request.agent(app);
     await agent.post('/api/v1/sessions').expect(201);
@@ -299,12 +303,15 @@ describe('planning by hand', () => {
 });
 
 describe('saving a trip', () => {
-  async function planTrip() {
-    const context = await setUp([
-      [geocode('the mall'), search('gas')],
-      [propose('p1', { stops: [stop('gas', ['p3'])], ...inMinutes(60) })],
-      [propose('p2')],
-    ]);
+  async function planTrip(maps?: MapsProvider) {
+    const context = await setUp(
+      [
+        [geocode('the mall'), search('gas')],
+        [propose('p1', { stops: [stop('gas', ['p3'])], ...inMinutes(60) })],
+        [propose('p2')],
+      ],
+      maps,
+    );
     const body = await context.plan('Mall with a gas stop');
     if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
     const save = (extra: object = {}) =>
@@ -319,7 +326,11 @@ describe('saving a trip', () => {
     expect(await db.select().from(trips)).toHaveLength(0);
     const { body: trip } = await save().expect(201);
     expect(trip).toMatchObject({ status: 'confirmed', arriveBy: expect.any(String) });
-    expect(trip.stops.map((s: { label: string }) => s.label)).toEqual(['Start', 'gas', 'mall']);
+    expect(trip.stops.map((s: { label: string }) => s.label)).toEqual([
+      'Simulated address',
+      'gas',
+      'mall',
+    ]);
   });
 
   it('saves one trip however often, or at once, it is confirmed', async () => {
@@ -331,13 +342,45 @@ describe('saving a trip', () => {
     expect(await db.select().from(tripStops)).toHaveLength(3);
   });
 
-  it('does not store where the user was, or any provider names', async () => {
+  it('keeps the address of the start, but not its coordinates or the names found', async () => {
     const { save } = await planTrip();
     await save();
     const stops = await db.select().from(tripStops);
-    expect(stops.find((s) => s.kind === 'origin')).toMatchObject({ lat: null, lng: null });
+    expect(stops.find((s) => s.kind === 'origin')).toMatchObject({
+      label: 'Simulated address',
+      lat: null,
+      lng: null,
+    });
     expect(stops.find((s) => s.kind === 'destination')!.coordinatesExpireAt).toBeInstanceOf(Date);
     expect(JSON.stringify(stops)).not.toContain('Sample');
+  });
+
+  it('names the start after a place the user chose or named', async () => {
+    const { save } = await planTrip();
+    const { body: chosen } = await save({ startLabel: ' Avalon Mall ' }).expect(201);
+    expect(chosen.stops[0]).toMatchObject({ kind: 'origin', label: 'Avalon Mall' });
+
+    const { agent, plan } = await setUp([
+      [geocode('the mall')],
+      [propose('p1', { startRef: 'p2' })],
+    ]);
+    const body = await plan('From the south mall to the north mall');
+    if (body.outcome !== 'planned') throw new Error(`Got ${body.outcome}`);
+    const { body: named } = await agent
+      .post('/api/v1/trips')
+      .send({ conversationId: body.conversationId, planId: body.options[0].planId })
+      .expect(201);
+    expect(named.stops[0].label).toBe('Sample Mall South');
+  });
+
+  it('saves the trip without the address when it cannot be found', async () => {
+    const maps = new SimulatedMapsProvider();
+    maps.findAddress = async () => {
+      throw new Error('Address lookup is down');
+    };
+    const { save } = await planTrip(maps);
+    const { body: trip } = await save().expect(201);
+    expect(trip.stops[0].label).toBe('Your location');
   });
 
   it('refuses an outdated plan, an unknown one and extra fields', async () => {
@@ -402,7 +445,7 @@ describe('driving a saved trip', () => {
     const { agent, url } = await saveTrip();
     const trip = tripDetailSchema.parse((await agent.get(url).expect(200)).body);
     expect(trip.stops.map((s) => [s.label, s.location !== null, s.visitS])).toEqual([
-      ['Start', false, 0],
+      ['Simulated address', false, 0],
       ['gas', true, 600],
       ['mall', true, 0],
     ]);
@@ -431,7 +474,11 @@ describe('driving a saved trip', () => {
     expect(await storedPlaces()).toHaveLength(0);
     // The history keeps the user's own words.
     const { body } = await agent.get(url).expect(200);
-    expect(body.stops.map((s: { label: string }) => s.label)).toEqual(['Start', 'gas', 'mall']);
+    expect(body.stops.map((s: { label: string }) => s.label)).toEqual([
+      'Simulated address',
+      'gas',
+      'mall',
+    ]);
   });
 
   it('keeps the places of every other trip when one ends', async () => {
@@ -621,17 +668,17 @@ describe('changing a trip while driving it', () => {
   it('changes only what is ahead, and only after the user accepts it', async () => {
     const { change, accept, labels } = await drive(...addPharmacy);
     const { accepted } = await change('Add a pharmacy after the gas station');
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
 
     const [{ body }] = await Promise.all([
       accept(accepted).expect(200),
       accept(accepted).expect(200),
     ]);
     expect(body.status).toBe('active');
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'pharmacy', 'mall']);
 
     await accept(accepted).expect(200);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'pharmacy', 'mall']);
     const positions = await db.select({ position: tripStops.position }).from(tripStops);
     expect(positions).toHaveLength(5);
   });
@@ -645,9 +692,9 @@ describe('changing a trip while driving it', () => {
     );
     const { accepted } = await change('A pharmacy instead. I need accessible parking there');
     await accept({ ...accepted, acceptsUnconfirmed: undefined }).expect(409);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
     await accept(accepted).expect(200);
-    expect(await labels()).toEqual(['Start', 'coffee', 'pharmacy', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'pharmacy', 'mall']);
   });
 
   it('waits until the driver accepts a later deadline, or none', async () => {
@@ -660,7 +707,7 @@ describe('changing a trip while driving it', () => {
       const { changed, accepted } = await change('Add a pharmacy');
       expect((await accept(accepted).expect(409)).body.error.message).toContain('deadline');
       await accept({ ...accepted, acceptsNewDeadline: false }).expect(409);
-      expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+      expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
 
       await accept({ ...accepted, acceptsNewDeadline: true }).expect(200);
       const { body } = await agent.get(`/api/v1/trips/${trip.id}`).expect(200);
@@ -691,7 +738,7 @@ describe('changing a trip while driving it', () => {
     await change('Never mind the rest', { conversationId: accepted.conversationId });
     const { body } = await accept(accepted).expect(200);
     expect(body.status).toBe('active');
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'pharmacy', 'mall']);
   });
 
   it('ignores a repeated save or accept that arrives after the trip has changed', async () => {
@@ -706,11 +753,11 @@ describe('changing a trip while driving it', () => {
     const pharmacy = await change('Add a pharmacy after the gas station');
     await accept(pharmacy.accepted).expect(200);
     await accept((await change('Skip the pharmacy after all')).accepted).expect(200);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
 
     // The phone repeats a request it got no answer to, sometimes late.
     await accept(pharmacy.accepted).expect(200);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
     const { body } = await agent
       .post('/api/v1/trips')
       .send({ conversationId: first.conversationId, planId: first.options[0].planId })
@@ -728,7 +775,7 @@ describe('changing a trip while driving it', () => {
     if (ordinary.outcome !== 'planned') throw new Error(`Got ${ordinary.outcome}`);
     const { conversationId, options } = ordinary;
     await accept({ conversationId, planId: options[0].planId }).expect(404);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
   });
 
   it('never applies a change to another trip, or for another user', async () => {
@@ -747,7 +794,7 @@ describe('changing a trip while driving it', () => {
 
     await agent.patch(`/api/v1/trips/${trip.id}`).send({ status: 'completed' }).expect(200);
     await accept(accepted).expect(409);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
   });
 
   it('builds on the accepted plan in a simulated drive, and leaves the saved trip alone', async () => {
@@ -764,7 +811,7 @@ describe('changing a trip while driving it', () => {
 
     const last = JSON.stringify(ai!.requests.at(-1)!.messages[0]).replaceAll('\\', '');
     expect(last).toContain('"label":"pharmacy"');
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
   });
 
   it('marks stops as done, and never unmarks them', async () => {
@@ -800,7 +847,7 @@ describe('changing a trip while driving it', () => {
     expect(currentTrip.stops).toMatchObject([{ label: 'gas' }]);
 
     await accept(accepted).expect(200);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'pharmacy', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'pharmacy', 'mall']);
     expect(await doneLabels()).toEqual(['coffee']);
   });
 
@@ -809,7 +856,7 @@ describe('changing a trip while driving it', () => {
     const { accepted } = await change('Add a pharmacy after the gas station');
     await saveProgress(2).expect(200);
     await accept(accepted).expect(409);
-    expect(await labels()).toEqual(['Start', 'coffee', 'gas', 'mall']);
+    expect(await labels()).toEqual(['Simulated address', 'coffee', 'gas', 'mall']);
     expect(await doneLabels()).toEqual(['coffee', 'gas']);
   });
 

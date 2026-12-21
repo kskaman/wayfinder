@@ -71,8 +71,9 @@ export const trips = pgTable(
 
 /**
  * The label is what the user calls the stop, such as "gas". If they picked it from a list, it can
- * be the name of the place. The place ID and coordinates come from the maps provider, and are
- * removed when the trip ends or expires, whichever is first.
+ * be the name of the place. The start's label is the name of its place, or its street address. The
+ * start has no place ID or coordinates. The place ID and coordinates come from the maps provider,
+ * and are removed when the trip ends or expires, whichever is first.
  */
 export const tripStops = pgTable(
   'trip_stops',

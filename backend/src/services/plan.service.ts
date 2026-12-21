@@ -137,10 +137,15 @@ export class PlanService {
       return toTrip(changed);
     }
 
-    const { conversation, plan, stops } = this.findOffer(userId, request);
+    const { conversation, plan, stops, startPlace } = this.findOffer(userId, request);
+    const startLabel =
+      startPlace?.name ??
+      request.startLabel ??
+      (await this.places.findAddress(conversation.start)) ??
+      'Your location';
     const trip = await tripModel.create(userId, plan, [
-      // Where the user was is not needed later, so it is not stored.
-      { position: 0, kind: 'origin', label: 'Start' },
+      // The history shows where the trip started, but its coordinates are not stored.
+      { position: 0, kind: 'origin', label: startLabel },
       ...stops.map((stop, i) => ({ ...stop, position: i + 1 })),
     ]);
     conversation.savedPlans.set(request.planId, trip.id);
@@ -227,7 +232,8 @@ export class PlanService {
       maxDetourMinutes: settled.maxDetour?.minutes ?? null,
       maxDetourStrength: settled.maxDetour?.strength,
     };
-    return { conversation, plan, stops };
+    const startPlace = settled.startRef ? conversation.find(settled.startRef) : undefined;
+    return { conversation, plan, stops, startPlace };
   }
 
   /** Opens what is left of a trip, so that the user can change it on the road. */

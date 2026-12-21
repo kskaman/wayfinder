@@ -33,4 +33,7 @@ export interface MapsProvider {
    * elsewhere. null means unreachable.
    */
   computeTravelTimes(from: Coordinates[], to: Coordinates[]): Promise<(RouteLeg | null)[][]>;
+
+  /** The address at a position, on one line. null when the provider has none. */
+  findAddress(location: Coordinates): Promise<string | null>;
 }

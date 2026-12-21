@@ -118,8 +118,11 @@ accept that before you can save the trip.
 
 TomTom's terms do not allow its results to be stored. The app keeps the places of a trip only while
 they are needed to drive it: until the trip ends, and never for more than a day. After that the
-history shows only what you call each stop, such as "gas". The terms also ask for a separate agreement
-before an app may give live turn-by-turn directions, so Wayfinder does not have them.
+history shows what you call each stop, such as "gas", and where the trip started: the name of a place
+you chose, or the street address TomTom finds for your location. That address is a TomTom result kept
+with the trip, so it needs TomTom's agreement before any public release. The terms also ask for a
+separate agreement before an app may give live turn-by-turn directions, so Wayfinder does not have
+them.
 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.
@@ -154,8 +157,10 @@ Press **Change trip** to change what is left of the trip in a sentence. Stops al
 they are, and nothing changes until you accept the new plan. In a simulated drive, the change stays
 out of the saved trip.
 
-Wayfinder follows the trip only while the page is open, and shows the route without spoken or
-turn-by-turn directions. Browsers allow location only on `localhost` or over HTTPS.
+Wayfinder follows the trip only while the page is open and in front. A phone gives a web page no
+position while its screen is locked or another app is in front, so the screen stays on during a
+drive. The app shows the route without spoken or turn-by-turn directions. Browsers allow location
+only on `localhost` or over HTTPS.
 
 ### On your phone
 

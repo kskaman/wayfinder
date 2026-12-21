@@ -1,8 +1,14 @@
-import type { Place, PlaceSearchRequest, PlaceSearchResponse } from '@wayfinder/shared';
+import type {
+  Coordinates,
+  Place,
+  PlaceSearchRequest,
+  PlaceSearchResponse,
+} from '@wayfinder/shared';
 import { CONVERSATION_TTL_MS, MAX_FOUND_PLACES } from '../config/constants.js';
 import type { MapsProvider } from '../providers/maps/index.js';
 import { AppError } from '../utils/app-error.js';
 import { ExpiringMap } from '../utils/expiring-map.js';
+import { logger } from '../utils/logger.js';
 
 export class PlaceService {
   /** In memory only, because providers do not allow us to store what was found. */
@@ -24,6 +30,16 @@ export class PlaceService {
     const response = await this.search(request);
     for (const place of response.places) this.foundByUser.set(`${userId} ${place.placeId}`, place);
     return response;
+  }
+
+  /** The address at a position. null if there is none, or the provider cannot be reached. */
+  async findAddress(location: Coordinates): Promise<string | null> {
+    try {
+      return await this.maps.findAddress(location);
+    } catch (err) {
+      logger.warn({ err }, 'Could not find an address');
+      return null;
+    }
   }
 
   /** Only a place that this user found, so that a made-up one cannot get into a trip. */

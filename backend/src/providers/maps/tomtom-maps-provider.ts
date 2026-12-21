@@ -13,6 +13,7 @@ import type { MapsProvider } from './maps-provider.js';
 import { toGrid, toRoute } from './route-utils.js';
 
 const SEARCH_URL = 'https://api.tomtom.com/search/2/search';
+const ADDRESS_URL = 'https://api.tomtom.com/search/2/reverseGeocode';
 const ROUTE_URL = 'https://api.tomtom.com/routing/1/calculateRoute';
 const MATRIX_URL = 'https://api.tomtom.com/routing/matrix/2';
 
@@ -45,6 +46,11 @@ const searchSchema = z.object({
       position: z.object({ lat: z.number(), lon: z.number() }),
     }),
   ),
+});
+
+/** At most one result. Where there is no address, it can be a street or a town. */
+const addressSchema = z.object({
+  addresses: z.array(z.object({ address: z.object({ freeformAddress: z.string() }) })),
 });
 
 /** TomTom reads these as part of a name: "gas" finds Subway restaurants at gas stations. */
@@ -268,5 +274,18 @@ export class TomTomMapsProvider implements MapsProvider {
       };
     });
     return toGrid(cells, from.length, to.length);
+  }
+
+  async findAddress({ lat, lng }: Coordinates): Promise<string | null> {
+    const url = new URL(`${ADDRESS_URL}/${lat.toFixed(6)},${lng.toFixed(6)}.json`);
+    url.searchParams.set('key', this.apiKey);
+
+    const response = await this.fetchFn(url, { signal: AbortSignal.timeout(MAPS_TIMEOUT_MS) });
+    if (!response.ok) {
+      throw new Error(`TomTom Reverse Geocode responded with HTTP ${response.status}`);
+    }
+
+    const [found] = addressSchema.parse(await response.json()).addresses;
+    return found?.address.freeformAddress.trim() || null;
   }
 }

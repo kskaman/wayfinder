@@ -25,9 +25,9 @@ test('asks which mall, plans only the chosen one, and deletes the trip on reques
   expect((await (await page.request.get(`${url}/api/v1/trips`)).json()).trips).toEqual([]);
   await press(page, 'Save for later');
   await page.getByRole('link', { name: 'See your trips' }).click();
-  await expect(page.getByText('Start → gas → mall')).toBeVisible();
+  await expect(page.getByText('Simulated address → gas → mall')).toBeVisible();
 
-  await press(page, 'Delete trip: Start → gas → mall');
+  await press(page, 'Delete trip: Simulated address → gas → mall');
   await press(page, 'Delete trip');
   await expect(page.getByText('No saved trips.')).toBeVisible();
   await page.reload();

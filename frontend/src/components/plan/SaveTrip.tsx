@@ -38,7 +38,12 @@ export function SaveTrip(props: SaveTripProps) {
   const [accepted, setAccepted] = useState(false);
   const toAccept = describeAcceptance(planned.itinerary);
   const isBlocked = disabled || save.isPending || (toAccept !== undefined && !accepted);
-  const request = { ...props.request, ...(toAccept && { acceptsUnconfirmed: accepted }) };
+  const request = {
+    ...props.request,
+    // A start from the phone's position has no name. The server looks up its address.
+    ...(start?.place && { startLabel: start.title.slice(0, 200) }),
+    ...(toAccept && { acceptsUnconfirmed: accepted }),
+  };
 
   const startNow = () =>
     save.mutate(request, {

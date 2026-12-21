@@ -349,6 +349,11 @@ times on the way. Only a plan from the latest answer can be saved.
 If accessible parking is a `must` in the plan and its check says `not_confirmed`, the user has to accept
 that first. The request then also needs `"acceptsUnconfirmed": true`. Without it the answer is `409`.
 
+If the user chose where the trip starts, the request also carries its name, such as
+`"startLabel": "Avalon Mall"`, up to 200 characters. A start named in the message keeps the name of its
+place. Otherwise the server asks the maps provider for the street address of the start and saves that,
+or `"Your location"` if none is found. The coordinates of the start are never saved.
+
 ```json
 {
   "id": "aca052b2-1995-4003-b7a5-58774a0a3083",
@@ -359,7 +364,7 @@ that first. The request then also needs `"acceptsUnconfirmed": true`. Without it
     {
       "position": 0,
       "kind": "origin",
-      "label": "Start",
+      "label": "Simulated address",
       "placeId": null,
       "placeSource": null,
       "done": false

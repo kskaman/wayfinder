@@ -20,6 +20,7 @@ const brokenMaps: MapsProvider = {
   computeRoute: fail,
   computeRoutes: fail,
   computeTravelTimes: fail,
+  findAddress: fail,
 };
 
 let app: ReturnType<typeof createApp>;

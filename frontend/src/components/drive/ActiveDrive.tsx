@@ -5,6 +5,7 @@ import { SIMULATED_SPEED } from '../../driving/position-sources';
 import type { DriveStop } from '../../driving/route-progress';
 import { useDrive } from '../../hooks/useDrive';
 import { useChangeTrip, useSaveProgress, useUpdateTrip } from '../../hooks/useTrips';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import type { Start } from '../location/StartPoint';
 import { Button, ButtonLink } from '../ui/Button';
 import { ConfirmButton } from '../ui/ConfirmButton';
@@ -50,6 +51,8 @@ export function ActiveDrive(props: ActiveDriveProps) {
   const { phase } = progress;
   const isSimulated = simulatedStart !== undefined;
   const hasArrived = phase === 'arrived';
+  // A phone that locks itself stops giving the page its position.
+  useWakeLock(!hasArrived);
 
   /** The trip on screen. A simulated drive can differ from the saved trip after a change. */
   const [arriveBy, setArriveBy] = useState(trip.arriveBy);

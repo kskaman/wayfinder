@@ -96,7 +96,7 @@ test('adds a pharmacy on the road, keeps the deadline, and drives to the end', a
   await expect(page.getByText('You have arrived')).toBeVisible();
 
   await page.getByRole('link', { name: 'See your trips' }).click();
-  await expect(page.getByText('Start → gas → pharmacy → mall')).toBeVisible();
+  await expect(page.getByText('Simulated address → gas → pharmacy → mall')).toBeVisible();
   await expect(page.getByText(/^Completed/)).toBeVisible();
 });
 

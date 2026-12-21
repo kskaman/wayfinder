@@ -63,6 +63,8 @@ export const saveTripRequestSchema = z.strictObject({
   acceptsUnconfirmed: z.boolean().optional(),
   /** Only needed when a change on the road `movesDeadlineLater`. */
   acceptsNewDeadline: z.boolean().optional(),
+  /** The name of a place the user chose to start from. Without it, the street address is saved. */
+  startLabel: z.string().trim().min(1).max(200).optional(),
 });
 export type SaveTripRequest = z.infer<typeof saveTripRequestSchema>;
 

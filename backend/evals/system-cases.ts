@@ -24,6 +24,18 @@ export const SYSTEM_CASES: SystemCase[] = [
     test: 'shows the start the user named, and starts the trip there',
   },
   {
+    topic: 'Starting place',
+    situation: 'A trip is saved that starts at a place the user chose or named',
+    expected: 'The history names the start after that place',
+    test: 'saving a trip names the start after a place the user chose or named',
+  },
+  {
+    topic: 'Starting place',
+    situation: 'A trip is saved that starts where the phone is, and the address lookup fails',
+    expected: 'The trip is saved, and the history calls its start "Your location"',
+    test: 'saving a trip saves the trip without the address when it cannot be found',
+  },
+  {
     topic: 'Route changes',
     situation: 'The driver takes a wrong turn',
     expected: 'A new route from the current position to the stops that are left',
@@ -188,13 +200,13 @@ export const SYSTEM_CASES: SystemCase[] = [
   {
     topic: 'Privacy',
     situation: 'A trip is planned and saved',
-    expected: 'The start location and the message are not stored',
-    test: 'saving a trip does not store where the user was, or any provider names',
+    expected: 'The street address of the start is kept, but not its coordinates or the message',
+    test: 'saving a trip keeps the address of the start, but not its coordinates or the names found',
   },
   {
     topic: 'Privacy',
     situation: 'A trip ends',
-    expected: 'Its exact places are deleted, and only words such as "gas" stay in the history',
+    expected: 'Its exact places are deleted. The history keeps words such as "gas", and the start',
     test: 'driving a saved trip forgets the places of a trip that is completed',
   },
   {
@@ -286,6 +298,18 @@ export const SYSTEM_CASES: SystemCase[] = [
     situation: 'The trip starts, but the car stays parked and the phone reports no new position',
     expected: 'Arrival times and the deadline count on from the current time',
     test: 'keeps counting while the phone reports no new position',
+  },
+  {
+    topic: 'Location',
+    situation: 'A trip is being driven on a phone',
+    expected: 'The screen stays on until the driver arrives, so the position keeps coming',
+    test: 'keeps the screen on while driving, and lets it go after',
+  },
+  {
+    topic: 'Location',
+    situation: 'The driver switches to another app, then back to the drive',
+    expected: 'The screen is kept on again',
+    test: 'takes the lock again when the page is back in view',
   },
   {
     topic: 'Map failure',

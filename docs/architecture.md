@@ -345,7 +345,8 @@ computer in December 2026, so they are observations and not a guarantee.
   show as "not confirmed". A place is refused only if the provider says no, because otherwise nobody who
   needs accessible parking could plan a trip. Instead, they have to accept that it is not confirmed
   before the trip can be saved or changed.
-- On the road, the longest detour counts from where the driver is, because the start is not stored.
+- On the road, the longest detour counts from where the driver is, because the coordinates of the
+  start are not stored.
 
 **Driving**
 

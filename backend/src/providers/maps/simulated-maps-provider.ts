@@ -96,4 +96,8 @@ export class SimulatedMapsProvider implements MapsProvider {
   async computeTravelTimes(from: Coordinates[], to: Coordinates[]) {
     return from.map((a) => to.map((b) => simulateLeg(a, b)));
   }
+
+  async findAddress(): Promise<string | null> {
+    return 'Simulated address';
+  }
 }
