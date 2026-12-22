@@ -361,7 +361,8 @@ computer in December 2026, so they are observations and not a guarantee.
 
 **Driving**
 
-- Tested with simulated drives and browser tests, not yet in a moving car.
+- Tested with simulated drives, browser tests and a few real drives on one phone. That is far from
+  wide testing in moving cars.
 - No voice or spoken directions. The next turn is shown as text, from the instructions that come with
   TomTom's route. TomTom's terms require a separate agreement for turn-by-turn directions, so this
   needs one before any public release. The app follows the trip only while the page is open.
@@ -371,3 +372,6 @@ computer in December 2026, so they are observations and not a guarantee.
 - Built to run on one computer. Conversations, places found by hand and rate limits are in memory, so
   they are lost on restart, and several servers would need a shared store.
 - There is no production hosting setup.
+- On a phone, a page opened through `pnpm dev` reloads when its link to the development server drops,
+  for example when the screen locks. The drive goes on from the saved trip. Serving the built page
+  would avoid this.

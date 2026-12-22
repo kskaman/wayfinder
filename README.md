@@ -223,10 +223,10 @@ pnpm ai:stats                                              # speed, errors and c
 
 ## How I built it
 
-I built Wayfinder between December 18 and 20, 2026, using Claude Code as my primary coding assistant.
-Claude Code generated most of the implementation, tests and documentation. I was responsible for
-defining the scope, directing development, reviewing architectural decisions, configuring external
-integrations, conducting manual testing and prioritizing corrections.
+I built Wayfinder using Claude Code as my primary coding assistant. Claude Code generated most of
+the implementation, tests and documentation. I was responsible for defining the scope, directing
+development, reviewing architectural decisions, configuring external integrations, conducting manual
+testing and prioritizing corrections.
 
 The decisions I would point to first:
 

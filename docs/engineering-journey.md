@@ -1,9 +1,9 @@
 # Engineering journey
 
-I built Wayfinder between December 18 and 20, 2026, using Claude Code as my primary coding assistant.
-Claude Code generated most of the implementation, tests and documentation. I was responsible for
-defining the scope, directing development, reviewing architectural decisions, configuring external
-integrations, conducting manual testing and prioritizing corrections.
+I built Wayfinder using Claude Code as my primary coding assistant. Claude Code generated most of
+the implementation, tests and documentation. I was responsible for defining the scope, directing
+development, reviewing architectural decisions, configuring external integrations, conducting manual
+testing and prioritizing corrections.
 
 The short version is in the [README](../README.md#how-i-built-it). Each fix below names its commit.
 
@@ -11,10 +11,10 @@ The short version is in the [README](../README.md#how-i-built-it). Each fix belo
 
 - I chose React, TypeScript and the Claude API. I already had Claude API access, and I was happy with
   React and TypeScript.
-- I aimed to complete the initial implementation by December 20, leaving the remaining time for
-  technical review, validation, regression testing and presentation preparation. To fit that window, I
-  kept the scope to four capabilities: A (trip-planning agent), B (constraints and optimization), I
-  (evaluation and observability) and J (prompt-injection resistance). The other six, C to H, are
+- I aimed to finish the build early, leaving time for technical review, validation, regression
+  testing and presentation preparation. To fit that window, I kept the scope to four capabilities: A
+  (trip-planning agent), B (constraints and optimization), I (evaluation and observability) and J
+  (prompt-injection resistance). The other six, C to H, are
   documented as [designs](remaining-capabilities.md).
 - Before building a feature, I checked whether the brief required it. Voice input wasn't required, so
   it stayed a design.
@@ -49,6 +49,10 @@ answers coming well within 10 seconds. In the evaluation, 95% of answers came wi
 the slowest took 7.5 seconds. In real use during development, 68 messages to December 20, 95% came
 within 7.5 seconds (`pnpm ai:stats` shows this). I retained the original 10-second requirement and
 proposed real-time progress updates to improve the perceived responsiveness of the application.
+
+Later, a request with three stops timed out on its third call to the model, after 3.7 + 2.1 + 3.4
+seconds. So each call to the model still has 10 seconds, and the whole message now has 15
+(`ea4d11c`).
 
 The page now shows the step the server is really on, such as "Looking up “Avalon Mall” and “gas
 station”". The server sends each step as a line of the same response when it starts, so nothing is
