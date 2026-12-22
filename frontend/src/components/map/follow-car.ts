@@ -1,6 +1,7 @@
 import type { Coordinates } from '@wayfinder/shared';
 import { Marker, type Map, type MapLibreEvent, type PaddingOptions } from 'maplibre-gl';
-import { distanceM, headingOf, pathUntil, pointAt } from '../../driving/route-progress';
+import { DrivenTrail } from '../../driving/driven-trail';
+import { distanceM, headingOf, pointAt } from '../../driving/route-progress';
 import {
   CAR_CLASS,
   CAR_ICON,
@@ -50,6 +51,8 @@ export function followCar(
   let heading: number | undefined;
   let headingFrom: Coordinates;
   let mapHeading = 0;
+  /** Everything driven since the drive began, also on earlier routes. */
+  const trail = new DrivenTrail();
   let drivenAt = 0;
   let lastFrameAt = 0;
   let frame = 0;
@@ -141,8 +144,11 @@ export function followCar(
     }
     marker.setLngLat(shown.location).addTo(map);
 
-    if (route && (share === 1 || now - drivenAt >= DRIVEN_EVERY_MS)) {
-      drawDriven(map, pathUntil(route, shown.alongM));
+    if (route && isOnRoute) trail.onRoute(route, shown.alongM);
+    else if (target.isOffRoute) trail.offRoute(shown.location);
+    else trail.pause();
+    if (share === 1 || now - drivenAt >= DRIVEN_EVERY_MS) {
+      drawDriven(map, trail.path());
       drivenAt = now;
     }
     if (isFollowing && !isHeld) moveMap(now);

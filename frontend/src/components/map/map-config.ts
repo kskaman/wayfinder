@@ -17,6 +17,8 @@ export type Car = {
   route?: DriveRoute;
   alongM: number;
   isOnRoute: boolean;
+  /** Clearly off the route while driving, as after a wrong turn. Not while parked at a stop. */
+  isOffRoute: boolean;
 };
 
 export type MapContent = {

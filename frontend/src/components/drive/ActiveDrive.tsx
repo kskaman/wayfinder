@@ -2,7 +2,7 @@ import type { Route, SaveTripRequest, TripDetail } from '@wayfinder/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { SIMULATED_SPEED } from '../../driving/position-sources';
-import type { DriveStop } from '../../driving/route-progress';
+import { OFF_ROUTE_FIXES, type DriveStop } from '../../driving/route-progress';
 import { useDrive } from '../../hooks/useDrive';
 import { useChangeTrip, useSaveProgress, useUpdateTrip } from '../../hooks/useTrips';
 import { useWakeLock } from '../../hooks/useWakeLock';
@@ -79,6 +79,8 @@ export function ActiveDrive(props: ActiveDriveProps) {
         route,
         alongM: progress.alongM,
         isOnRoute: route !== undefined && phase === 'driving' && progress.offRouteFixes === 0,
+        // One stray reading is not a wrong turn, so the line waits until it is certain.
+        isOffRoute: phase === 'driving' && progress.offRouteFixes >= OFF_ROUTE_FIXES,
       },
     [fix, hasArrived, route, phase, progress],
   );

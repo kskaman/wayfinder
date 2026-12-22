@@ -183,6 +183,13 @@ export const pathUntil = (route: DriveRoute, alongM: number): Coordinates[] => [
   pointAt(route, alongM),
 ];
 
+/** The route between two distances along it. */
+export const pathBetween = (route: DriveRoute, fromM: number, toM: number): Coordinates[] => [
+  pointAt(route, fromM),
+  ...route.path.filter((_, i) => route.distancesM[i]! > fromM && route.distancesM[i]! < toM),
+  pointAt(route, toM),
+];
+
 /** Where on its way to the next stop the driver is, or nothing if that is far from these roads. */
 export function joinRoute(
   route: DriveRoute,

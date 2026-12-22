@@ -1,6 +1,7 @@
 import { MAX_ROAD_POINTS, type Coordinates, type Route } from '@wayfinder/shared';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DriveSession, type GetRoute } from '../src/driving/drive-session';
+import { DrivenTrail } from '../src/driving/driven-trail';
 import { simulateDrive } from '../src/driving/position-sources';
 import {
   distanceM,
@@ -234,6 +235,41 @@ it('does not count a stop as reached while the road there is still long', async 
     session.onFix({ location: at(east), accuracyM: 5, at: east * 100 });
   }
   expect(session.getState().progress).toMatchObject({ phase: 'driving' });
+});
+
+const lengthOf = (path: Coordinates[]) =>
+  path.slice(1).reduce((sum, point, i) => sum + distanceM(path[i]!, point), 0);
+
+it('keeps the line driven on earlier routes, and off them after a wrong turn', () => {
+  const first = measureRoute(at(0), [gas], straightRoute(at(0), [gas]));
+  const trail = new DrivenTrail();
+  trail.onRoute(first, 0);
+  trail.onRoute(first, 500);
+  // North instead of on to the east. The 2 m step is GPS noise.
+  trail.offRoute(at(500, 100));
+  trail.offRoute(at(500, 102));
+  trail.offRoute(at(500, 200));
+  // The new route starts where the car is.
+  const second = measureRoute(at(500, 200), [gas], straightRoute(at(500, 200), [gas]));
+  trail.onRoute(second, 0);
+  trail.onRoute(second, 100);
+
+  const path = trail.path();
+  expect(path[0]).toEqual(at(0));
+  expect(path).toContainEqual(at(500, 100));
+  expect(path).not.toContainEqual(at(500, 102));
+  expect(lengthOf(path)).toBeCloseTo(800, 0);
+});
+
+it('goes on where the car is after a stop, without drawing the way there twice', () => {
+  const route = measureRoute(at(0), [gas, mall], straightRoute(at(0), [gas, mall]));
+  const trail = new DrivenTrail();
+  trail.onRoute(route, 0);
+  trail.onRoute(route, 2000);
+  trail.pause();
+  trail.onRoute(route, 2000);
+  trail.onRoute(route, 2500);
+  expect(lengthOf(trail.path())).toBeCloseTo(2500, 0);
 });
 
 it('shows the next turn before the next stop, and none off the route', () => {
