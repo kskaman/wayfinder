@@ -138,7 +138,7 @@ without a code change, and tests replace the adapter with scripted replies.
 | Tools | `strict: true` | Claude has to follow the schema. The server checks it again anyway |
 | Streaming | Off | A tool call is useful only when complete |
 | Prompt cache | Tools and instructions (2,961 tokens) | Never change, so repeats cost 5% of the normal price |
-| Retries | 1, for a busy server | Counts towards the same 10 seconds |
+| Retries | 1, for a busy server | Counts towards the same 10 seconds for the call |
 
 ### Prompt strategy
 
@@ -210,7 +210,8 @@ server and the web page.
 
 | Limit | Value |
 | --- | --- |
-| Whole AI turn, lookups included | 10 seconds. Comparing routes comes after it, and each call to TomTom has 5 seconds |
+| One call to the model | 10 seconds |
+| Whole AI turn, lookups included | 15 seconds. Comparing routes comes after it, and each call to TomTom has 5 seconds |
 | Rounds with the model | 4 |
 | Place searches | 8 |
 | A refused tool call | The reason goes back to the model, which can try again within the limits above |
@@ -222,10 +223,12 @@ The page shows the step the server is really on: "Understanding your request", "
 Mall” and “gas station”", "Choosing the places", "Comparing routes and traffic". The server sends each
 step as a line of the same response when it starts, so nothing is guessed from a timer.
 
-The brief asks for an AI timeout of 10 seconds with a fallback to choosing places by hand. The limit
-stays there instead of going up to 20 or 30 seconds, because a longer wait would save very few requests.
-In the evaluation, 95% of answers came within 5.6 seconds and the slowest took 7.5. In real use during
-development, 95% came within 7.5 seconds. See [speed and cost](#speed-and-cost).
+The brief asks for an AI timeout of 10 seconds with a fallback to choosing places by hand. Each call to
+the model stops after 10 seconds, and the whole turn, lookups included, after 15. In the evaluation, 95%
+of answers came within 5.6 seconds and the slowest took 7.5. In real use during development, 95% came
+within 7.5 seconds. But a request with three stops needs three calls of about 3.5 seconds each, and one
+was cut off at 10 seconds while writing the trip, so the turn has 5 seconds more than one call. A longer
+wait, such as 20 or 30 seconds, would save very few requests. See [speed and cost](#speed-and-cost).
 
 ## Choosing the route
 
@@ -282,7 +285,7 @@ A simulated drive, labelled as simulated and 10 times faster, shows the same beh
 
 | Failure | What the user sees |
 | --- | --- |
-| The model is slow, down, or gives unusable answers | After 10 seconds at most: their text is kept, and they choose places by hand. The rest of the app does not need AI |
+| The model is slow, down, or gives unusable answers | After 10 seconds for one call, or 15 for the message: their text is kept, and they choose places by hand. The rest of the app does not need AI |
 | One lookup fails | Nothing. The model tries again |
 | Maps are down | A clear message. Their text is kept, and the same request works later |
 | One of the compromises gets no route | The others. A message only if no route is left |

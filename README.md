@@ -13,7 +13,7 @@ The AI model only works out what you are asking for and suggests the steps. The 
 | Finds the best places and order, tells needs from wishes, and explains the choice                        | B. Constraints and optimization | **Constraint conflict**: an impossible deadline gets an explanation and up to three compromises |
 | Changes a trip on the road, after the driver accepts                                                     | A and B                         | **Mid-trip change**: "Add a pharmacy after the gas station, but keep my arrival deadline"       |
 | Treats place names and addresses as data, never as instructions                                          | J. Prompt-injection resistance  | **Untrusted place content**: planted instructions change nothing that is saved                  |
-| Keeps the request and offers choosing places by hand                                                     | Baseline                        | **Provider or model outage**: the AI gets 10 seconds at most                                    |
+| Keeps the request and offers choosing places by hand                                                     | Baseline                        | **Provider or model outage**: 10 seconds per AI call, 15 per message                           |
 | Tests the AI with 31 cases on three models, and records speed, cost and errors                           | I. Evaluation and observability | [Results](docs/test-cases.md)                                                                   |
 | Map, current location or a typed start, live progress, rerouting after a wrong turn, history with delete | Baseline                        |                                                                                                 |
 
@@ -235,7 +235,9 @@ The decisions I would point to first:
   day.
 - I considered raising the AI timeout to 20–30 seconds. But in the evaluation 95% of answers came
   within 5.6 seconds (the slowest took 7.5), and in real use within 7.5 seconds. I kept 10 seconds and
-  added live progress updates instead.
+  added live progress updates instead. Later, a request with three stops timed out on its third call
+  to the model, after 3.7 + 2.1 + 3.4 seconds. So each call to the model still has 10 seconds, and the
+  whole message now has 15.
 - Testing by hand, I found six problems the automated tests had missed, from a blank screen during a
   drive to a map that reloaded on every button.
 - From a grading against the brief and two independent reviews, I chose five fixes, such as keeping

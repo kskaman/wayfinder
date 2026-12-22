@@ -10,13 +10,17 @@ import { ask, geocode, propose, ScriptedAi, search, stop } from '../helpers/scri
 
 const start = { lat: 47.561234, lng: -52.712345 };
 
-function setUp(steps: ConstructorParameters<typeof ScriptedAi>[0], timeoutMs?: number) {
+function setUp(
+  steps: ConstructorParameters<typeof ScriptedAi>[0],
+  timeoutMs?: number,
+  callTimeoutMs?: number,
+) {
   const ai = new ScriptedAi(steps);
   const maps = new SimulatedMapsProvider();
   const searchPlaces = vi.spyOn(maps, 'searchPlaces');
   const events: Omit<EvaluationEvent, 'traceId'>[] = [];
   const conversation = new Conversation('user', start);
-  const agent = new TripAgent(ai, new PlaceService(maps), timeoutMs);
+  const agent = new TripAgent(ai, new PlaceService(maps), timeoutMs, callTimeoutMs);
   const run = (message = 'Take me to the mall') =>
     agent.run({
       conversation,
@@ -185,6 +189,12 @@ describe('when a service fails', () => {
 
   it('stops waiting for a model that does not answer', async () => {
     const { run, events } = setUp(['hang'], 50);
+    await expect(run()).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
+    expect(events[0]).toMatchObject({ outcome: 'failure', errorCode: 'timeout' });
+  });
+
+  it('stops one slow call before the time for the whole turn is up', async () => {
+    const { run, events } = setUp(['hang'], 60_000, 50);
     await expect(run()).rejects.toMatchObject({ code: 'AI_UNAVAILABLE' });
     expect(events[0]).toMatchObject({ outcome: 'failure', errorCode: 'timeout' });
   });

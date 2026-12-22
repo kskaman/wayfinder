@@ -11,8 +11,13 @@ export const MAPS_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 20 };
 
 export const PLAN_RATE_LIMIT = { windowMs: MINUTE_MS, limit: 10 };
 
-/** For the whole AI turn, lookups included. After this the user chooses places by hand. */
-export const AI_TURN_TIMEOUT_MS = 10_000;
+/** For one call to the model. After this the user chooses places by hand. */
+export const AI_CALL_TIMEOUT_MS = 10_000;
+/**
+ * For the whole AI turn, lookups included. A trip with three stops needs three calls of about
+ * 3.5 seconds each, which did not fit in 10 seconds.
+ */
+export const AI_TURN_TIMEOUT_MS = 15_000;
 export const MAX_AI_ROUNDS = 4;
 export const MAX_LOOKUPS_PER_TURN = 8;
 export const MAX_REMEMBERED_TURNS = 6;

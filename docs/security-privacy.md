@@ -86,7 +86,7 @@ assume that the model may be fooled, and make sure that this does not matter muc
 | **What the model knows** | No coordinates, keys, user ID or other users' data. It cannot leak what it never had |
 | **What it can do** | Four tools: search twice, propose, ask. None can save, delete, send, open a URL or run SQL. An unknown tool name runs nothing |
 | **Arguments** | Strict schemas, checked on the server. Places only by refs that the server handed out |
-| **Budget** | 10 seconds, 4 rounds and 8 searches per message |
+| **Budget** | 15 seconds (10 per model call), 4 rounds and 8 searches per message |
 | **People** | Nothing is saved or changed without the user's click, and the server saves its own copy of the plan |
 | **Taps** | Choosing a place sends its ID. The model receives "I choose p2", so a place's name never appears as the user's words |
 | **Display** | React shows names as plain text, so they cannot run code in the page |

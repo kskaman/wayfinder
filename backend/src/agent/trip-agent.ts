@@ -1,6 +1,7 @@
 import type { Coordinates, Place, PlanProgress } from '@wayfinder/shared';
 import type { z } from 'zod';
 import {
+  AI_CALL_TIMEOUT_MS,
   AI_PRICES,
   AI_TURN_TIMEOUT_MS,
   CACHE_WRITE_FACTOR,
@@ -69,6 +70,7 @@ export class TripAgent {
     private readonly ai: AiProvider,
     private readonly places: PlaceService,
     private readonly timeoutMs = AI_TURN_TIMEOUT_MS,
+    private readonly callTimeoutMs = AI_CALL_TIMEOUT_MS,
   ) {}
 
   async run(turn: AgentTurn): Promise<AgentDecision> {
@@ -117,13 +119,14 @@ export class TripAgent {
         ...event,
       });
 
+    // Each call has its own limit, inside the limit for the whole turn.
+    const signal = AbortSignal.any([state.signal, AbortSignal.timeout(this.callTimeoutMs)]);
     let response: AiResponse;
     try {
-      const { signal } = state;
       const request = { system: SYSTEM_PROMPT, tools: TOOLS, messages: [...messages], signal };
       response = await stopAt(signal, this.ai.respond(request));
     } catch (cause) {
-      const timedOut = state.signal.aborted;
+      const timedOut = signal.aborted;
       record({ outcome: 'failure', errorCode: timedOut ? 'timeout' : 'provider_error' });
       throw timedOut ? tookTooLong(cause) : unavailable(undefined, cause);
     }

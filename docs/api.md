@@ -60,7 +60,7 @@ in the log.
 | `NO_ROUTE` | 422 | No road connects the places |
 | `RATE_LIMITED` | 429 | Too many requests |
 | `MAPS_UNAVAILABLE` | 503 | The maps provider failed |
-| `AI_UNAVAILABLE` | 503 | The AI failed, took over 10 seconds, or is switched off. Plan by hand instead |
+| `AI_UNAVAILABLE` | 503 | The AI failed, one call took over 10 seconds, the message took over 15, or the AI is switched off. Plan by hand instead |
 | `INTERNAL_ERROR` | 500 | Unexpected failure |
 
 **Validation.** The schemas are in [shared/src](../shared/src) and are the same ones the web page uses.
