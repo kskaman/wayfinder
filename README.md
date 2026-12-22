@@ -5,6 +5,14 @@ like "Take me to the mall, stop for fuel, and get me there before 4:30 pm", and 
 
 The AI model only works out what you are asking for and suggests the steps. The server checks and runs every step and does all the calculations, so places, routes and travel times always come from a maps provider, never from the model.
 
+<p>
+  <img src="docs/images/1-question.png" width="250" alt="The app asks which mall is meant, and lists four real malls in St. John's">
+  <img src="docs/images/2-plan.png" width="250" alt="A planned trip with a gas stop and Avalon Mall, three routes to choose from and the arrival time">
+  <img src="docs/images/3-drive.png" width="250" alt="A simulated drive showing the next turn, the next stop and the arrival times">
+</p>
+
+*Real TomTom places in St. John's. The third screen is a simulated drive, as it says on screen.*
+
 ## Features
 
 | Feature                                                                                                  | Capability in the brief         | Acceptance scenario                                                                             |
@@ -22,6 +30,27 @@ Capabilities C to H are [designs only](docs/remaining-capabilities.md).
 
 **Simulated:** the app starts with made-up places until you add keys, and the drive can be simulated.
 Both are labelled on screen. Automated tests never call a paid service.
+
+## Quick start
+
+You need Node.js 22.12 or later, pnpm 10 and Docker.
+
+1. Copy `.env.example` to `.env` and change the two passwords. Each appears twice: once on its own
+   and once inside a database URL.
+2. Run:
+
+   ```sh
+   pnpm install
+   pnpm db:up
+   pnpm db:migrate
+   pnpm dev
+   ```
+
+3. Open <http://localhost:5180>.
+
+Without API keys, the app uses made-up places and routes, clearly labelled. It then has no map, and you
+choose the places by hand instead of describing the trip. Driving and history still work. For the map,
+real places and planning by text, add the keys described under [Maps](#maps) and [AI](#ai).
 
 ## Documents
 
@@ -74,29 +103,11 @@ frontend/src/
 e2e/             Whole journeys in a real browser
 shared/src/      Request and response schemas used by both sides
 docker/          Database setup
-docs/            Architecture, security, API, database, test results
+docs/            Architecture, security, API, database, test results, screenshots
+.claude/         Claude Code skills and agents used to build it, not part of the app
 ```
 
-## Run it locally
-
-You need Node.js 22.12 or later, pnpm 10 and Docker.
-
-1. Copy `.env.example` to `.env` and change the two passwords. Each appears twice: once on its own
-   and once inside a database URL.
-2. Run:
-
-   ```sh
-   pnpm install
-   pnpm db:up
-   pnpm db:migrate
-   pnpm dev
-   ```
-
-3. Open <http://localhost:5180>.
-
-Without API keys, the app uses made-up places and routes, clearly labelled. It then has no map, and you
-choose the places by hand instead of describing the trip. Driving and history still work. For the map,
-real places and planning by text, add the keys described under [Maps](#maps) and [AI](#ai).
+## Setup and use
 
 ### Maps
 
@@ -223,28 +234,31 @@ pnpm ai:stats                                              # speed, errors and c
 
 ## How I built it
 
-I built Wayfinder using Claude Code as my primary coding assistant. Claude Code generated most of
-the implementation, tests and documentation. I was responsible for defining the scope, directing
-development, reviewing architectural decisions, configuring external integrations, conducting manual
-testing and prioritizing corrections.
+I used Claude Code (Claude Opus 5.5) as my main coding assistant, and it wrote most of the code,
+tests and documents. ChatGPT gave two independent reviews.
 
-The decisions I would point to first:
+**What I did myself**
 
-- I kept the scope to capabilities A, B, I and J so they would work reliably, and left C to H as
-  designs.
-- I moved from Google Maps to TomTom after Places and Routes kept answering 403, with the provider
+- Set up the outside services: Google Cloud (billing, APIs and keys), then the TomTom and Claude
+  keys, and Tailscale to open the app on my iPhone.
+- Tested it by hand: six problems on my laptop that the automated tests had missed, from a blank
+  screen during a drive to a map that reloaded on every button, and three more on real drives with my
+  iPhone. Each was fixed in its own commit.
+- Reviewed the database design and set its two data rules: only one trip can be in progress, and
+  expired sessions are cleaned up once a day.
+
+**What I decided, and Claude Code built**
+
+- The scope: capabilities A, B, I and J, so they would work reliably, with C to H as designs.
+- The move from Google Maps to TomTom after Places and Routes kept answering 403, with the provider
   behind an adapter.
-- I set two data rules: only one trip can be in progress, and expired sessions are cleaned up once a
-  day.
-- I considered raising the AI timeout to 20–30 seconds. But in the evaluation 95% of answers came
-  within 5.6 seconds (the slowest took 7.5), and in real use within 7.5 seconds. I kept 10 seconds and
-  added live progress updates instead. Later, a request with three stops timed out on its third call
-  to the model, after 3.7 + 2.1 + 3.4 seconds. So each call to the model still has 10 seconds, and the
-  whole message now has 15.
-- Testing by hand, I found six problems the automated tests had missed, from a blank screen during a
-  drive to a map that reloaded on every button.
-- From a grading against the brief and two independent reviews, I chose five fixes, such as keeping
-  the other compromises when one route fails.
+- The AI time limits. I considered 20–30 seconds, but in the evaluation 95% of answers came within
+  5.6 seconds, and in real use within 7.5. I kept 10 seconds and added live progress updates instead.
+  Later, a request with three stops timed out on its third call to the model, after 3.7 + 2.1 + 3.4
+  seconds. So each call still has 10 seconds, and the whole message now has 15.
+- Five fixes chosen from a grading against the brief and two independent reviews, such as keeping the
+  other compromises when one route fails.
+- The next-turn heads-up and the stored start address, after weighing TomTom's terms.
 
 The full story, with the commit for each change, is in the
 [engineering journey](docs/engineering-journey.md).
