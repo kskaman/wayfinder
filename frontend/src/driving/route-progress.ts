@@ -1,4 +1,4 @@
-import { MAX_ROAD_POINTS, type Coordinates, type Route } from '@wayfinder/shared';
+import { MAX_ROAD_POINTS, type Coordinates, type Route, type Turn } from '@wayfinder/shared';
 
 /**
  * Works out how far along the route the driver is. Plain calculations, all in the browser, so
@@ -30,9 +30,13 @@ export type DriveRoute = {
   distancesM: number[];
   legs: { startM: number; endM: number; durationS: number }[];
   traffic: Route['traffic'];
+  /** In travel order, each with its distance from the start. */
+  turns: DriveTurn[];
   /** The driver picked these roads, so a faster route must not replace them. */
   isChosen?: boolean;
 };
+
+export type DriveTurn = Omit<Turn, 'at'> & { alongM: number };
 
 export type Progress = {
   legIndex: number;
@@ -115,7 +119,22 @@ export function measureRoute(origin: Coordinates, stops: DriveStop[], route: Rou
     distancesM,
     legs,
     traffic: route.traffic,
+    turns: (route.turns ?? []).map(({ at, ...turn }) => ({ ...turn, alongM: distancesM[at]! })),
   };
+}
+
+/** A turn just behind the car still counts, because the position lags a little. */
+const PASSED_TURN_M = 10;
+
+/** The next turn before the next stop, and how far away it is. */
+export function nextTurn(route: DriveRoute, { phase, legIndex, alongM, offRouteFixes }: Progress) {
+  // Off the route, its turns are not the driver's turns.
+  if (phase !== 'driving' || offRouteFixes > 0) return undefined;
+  const { endM } = route.legs[legIndex]!;
+  const turn = route.turns.find(
+    (candidate) => candidate.alongM > alongM - PASSED_TURN_M && candidate.alongM < endM,
+  );
+  return turn && { ...turn, inM: Math.max(0, turn.alongM - alongM) };
 }
 
 function nearestOnPath(route: DriveRoute, location: Coordinates, fromM: number, toM: number) {

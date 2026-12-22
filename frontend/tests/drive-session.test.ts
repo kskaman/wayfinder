@@ -6,6 +6,7 @@ import {
   distanceM,
   estimate,
   measureRoute,
+  nextTurn,
   pathUntil,
   roadsAhead,
   START,
@@ -233,6 +234,30 @@ it('does not count a stop as reached while the road there is still long', async 
     session.onFix({ location: at(east), accuracyM: 5, at: east * 100 });
   }
   expect(session.getState().progress).toMatchObject({ phase: 'driving' });
+});
+
+it('shows the next turn before the next stop, and none off the route', () => {
+  // North for 1 km, east for 2 km, then south to the gas station.
+  const route = measureRoute(at(0), [gas, mall], {
+    ...northRoad,
+    turns: [
+      { at: 1, direction: 'right', text: 'Turn right onto North Rd' },
+      { at: 2, direction: 'right', text: 'Turn right onto Gas Rd' },
+    ],
+  });
+  const turnAt = (alongM: number, progress = {}) => {
+    const turn = nextTurn(route, { ...START, alongM, ...progress });
+    return turn && [turn.text, Math.round(turn.inM)];
+  };
+
+  expect(turnAt(400)).toEqual(['Turn right onto North Rd', 600]);
+  // The position lags a little, so a turn just behind the car is still the next one.
+  expect(turnAt(1005)).toEqual(['Turn right onto North Rd', 0]);
+  expect(turnAt(1020)).toEqual(['Turn right onto Gas Rd', 1980]);
+  // After the last turn comes the stop, which the drive already shows.
+  expect(turnAt(3500)).toBeUndefined();
+  expect(turnAt(400, { offRouteFixes: 1 })).toBeUndefined();
+  expect(turnAt(400, { phase: 'at_stop' })).toBeUndefined();
 });
 
 it('knows the way back from the way there when both use the same road', () => {

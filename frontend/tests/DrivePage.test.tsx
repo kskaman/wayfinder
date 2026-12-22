@@ -85,6 +85,8 @@ let progressFails = false;
 /** While set, saving a change waits for it. */
 let changeIsSaving: Promise<void> | undefined;
 let durationS: number;
+/** While set, routes bend at the pharmacy, which is a turn before the mall. */
+let turnsAtPharmacy: boolean;
 let sent: { method: string; path: string; body?: unknown }[];
 let device: { onFix: PositionCallback; onError: PositionErrorCallback } | undefined;
 
@@ -97,6 +99,7 @@ beforeEach(() => {
   trip = tripWith('confirmed', mall);
   changedPlan = planWith([]);
   durationS = 300;
+  turnsAtPharmacy = false;
   sent = [];
   device = undefined;
   localStorage.clear();
@@ -111,8 +114,11 @@ beforeEach(() => {
         distanceM: leg.distanceM * stops.length,
         durationS: durationS * stops.length,
         legs: stops.map(() => leg),
-        path: [start, ...stops],
+        path: turnsAtPharmacy ? [start, pharmacy, ...stops] : [start, ...stops],
         traffic: null,
+        ...(turnsAtPharmacy && {
+          turns: [{ at: 1, direction: 'left', text: 'Turn left onto Queen St' }],
+        }),
       };
       return Response.json({ source: 'simulated', route });
     }
@@ -203,6 +209,34 @@ it('drives a saved trip and completes it on arrival', async () => {
   expect(screen.getByText('You have arrived')).toBeTruthy();
   // The position went to the route service once, and nowhere else.
   expect(sent.filter(({ body }) => JSON.stringify(body).includes('"lat"'))).toHaveLength(1);
+});
+
+it('shows the next turn, and alerts once when it is close', async () => {
+  turnsAtPharmacy = true;
+  const vibrate = vi.fn(() => true);
+  Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+  try {
+    open();
+    await screen.findByText('Finding your position…');
+    await moveTo(start);
+    expect(await screen.findByText('Turn left onto Queen St')).toBeTruthy();
+    expect(screen.getByText('In 1.5 km')).toBeTruthy();
+    expect(vibrate).not.toHaveBeenCalled();
+
+    // About 300 m before the turn, then a little closer.
+    await moveTo({ lat: 47.56, lng: -52.726 });
+    expect(await screen.findByText('In 300 m')).toBeTruthy();
+    expect(screen.getByText('Coming up: Turn left onto Queen St')).toBeTruthy();
+    await moveTo({ lat: 47.56, lng: -52.728 });
+    expect(await screen.findByText('In 150 m')).toBeTruthy();
+    expect(vibrate).toHaveBeenCalledTimes(1);
+
+    // Past the turn, the mall is next, and it needs no turn.
+    await moveTo({ lat: 47.56, lng: -52.733 });
+    await waitFor(() => expect(screen.queryByText('Turn left onto Queen St')).toBeNull());
+  } finally {
+    Reflect.deleteProperty(navigator, 'vibrate');
+  }
 });
 
 it('counts from now when the last position the phone reported is old', async () => {

@@ -15,7 +15,7 @@ The AI model only works out what you are asking for and suggests the steps. The 
 | Treats place names and addresses as data, never as instructions                                          | J. Prompt-injection resistance  | **Untrusted place content**: planted instructions change nothing that is saved                  |
 | Keeps the request and offers choosing places by hand                                                     | Baseline                        | **Provider or model outage**: 10 seconds per AI call, 15 per message                           |
 | Tests the AI with 31 cases on three models, and records speed, cost and errors                           | I. Evaluation and observability | [Results](docs/test-cases.md)                                                                   |
-| Map, current location or a typed start, live progress, rerouting after a wrong turn, history with delete | Baseline                        |                                                                                                 |
+| Map, current location or a typed start, live progress, a heads-up for the next turn, rerouting after a wrong turn, history with delete | Baseline |                                                                                                 |
 
 Capability B is partial: budget, fuel type, and choosing between fastest or scenic are not supported.
 Capabilities C to H are [designs only](docs/remaining-capabilities.md).
@@ -121,8 +121,9 @@ they are needed to drive it: until the trip ends, and never for more than a day.
 history shows what you call each stop, such as "gas", and where the trip started: the name of a place
 you chose, or the street address TomTom finds nearest to you. That address is a TomTom result kept
 with the trip, so it needs TomTom's agreement before any public release. The terms also ask for a
-separate agreement before an app may give live turn-by-turn directions, so Wayfinder does not have
-them.
+separate agreement before an app may give live turn-by-turn directions. Wayfinder shows the next turn
+while driving (see [Driving](#driving)), so that needs TomTom's agreement before any public release
+too.
 
 To confirm that the database and every key work, run `pnpm check:setup`. It makes one small request to
 each paid service.
@@ -160,8 +161,10 @@ out of the saved trip.
 
 Wayfinder follows the trip only while the page is open and in front. A phone gives a web page no
 position while its screen is locked or another app is in front, so the screen stays on during a
-drive. The app shows the route without spoken or turn-by-turn directions. Browsers allow location
-only on `localhost` or over HTTPS.
+drive. Above the next stop, the app shows the next turn and how far away it is, in TomTom's words,
+such as "In 300 m, Turn left onto Queen St". From 500 m it stands out, and a phone that can vibrate
+does so once. iPhones cannot vibrate for a web page. There are no spoken directions. Browsers allow
+location only on `localhost` or over HTTPS.
 
 ### On your phone
 

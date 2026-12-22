@@ -4,6 +4,7 @@ import {
   type Place,
   type PlaceSearchRequest,
   type Route,
+  type TurnDirection,
 } from '@wayfinder/shared';
 import { z } from 'zod';
 import { MAPS_TIMEOUT_MS, MAX_PLACE_RESULTS, MAX_ROUTE_CHOICES } from '../../config/constants.js';
@@ -94,10 +95,64 @@ const routesSchema = z.object({
         sections: z
           .array(z.object({ startPointIndex: z.number().int(), endPointIndex: z.number().int() }))
           .default([]),
+        /** `pointIndex` counts through the points of all legs too. */
+        guidance: z
+          .object({
+            instructions: z.array(
+              z.object({
+                pointIndex: z.number().int().nonnegative(),
+                maneuver: z.string(),
+                message: z.string().default(''),
+              }),
+            ),
+          })
+          .optional(),
       }),
     )
     .min(1),
 });
+
+/**
+ * TomTom's maneuvers as the few directions the app shows. Leaving, arriving and reaching a stop
+ * are left out, because the drive already shows the stops. An unknown maneuver is left out too.
+ */
+const DIRECTIONS: Partial<Record<string, TurnDirection>> = {
+  STRAIGHT: 'straight',
+  FOLLOW: 'straight',
+  ENTER_MOTORWAY: 'straight',
+  ENTER_FREEWAY: 'straight',
+  ENTER_HIGHWAY: 'straight',
+  SWITCH_MAIN_ROAD: 'straight',
+  SWITCH_PARALLEL_ROAD: 'straight',
+  TAKE_FERRY: 'straight',
+  TURN_LEFT: 'left',
+  TURN_RIGHT: 'right',
+  KEEP_LEFT: 'slight_left',
+  BEAR_LEFT: 'slight_left',
+  MOTORWAY_EXIT_LEFT: 'slight_left',
+  KEEP_RIGHT: 'slight_right',
+  BEAR_RIGHT: 'slight_right',
+  MOTORWAY_EXIT_RIGHT: 'slight_right',
+  TAKE_EXIT: 'slight_right',
+  ENTRANCE_RAMP: 'slight_right',
+  SHARP_LEFT: 'sharp_left',
+  SHARP_RIGHT: 'sharp_right',
+  MAKE_UTURN: 'u_turn',
+  TRY_MAKE_UTURN: 'u_turn',
+  ROUNDABOUT_BACK: 'u_turn',
+  ROUNDABOUT_CROSS: 'roundabout',
+  ROUNDABOUT_LEFT: 'roundabout',
+  ROUNDABOUT_RIGHT: 'roundabout',
+};
+
+type Instruction = { pointIndex: number; maneuver: string; message: string };
+
+const toTurns = (instructions: Instruction[] = []) =>
+  instructions.flatMap(({ pointIndex, maneuver, message }) => {
+    const direction = DIRECTIONS[maneuver];
+    const text = message.trim().slice(0, 200);
+    return direction && text ? [{ at: pointIndex, direction, text }] : [];
+  });
 
 const routeErrorSchema = z.object({ detailedError: z.object({ code: z.string() }) });
 
@@ -214,6 +269,9 @@ export class TomTomMapsProvider implements MapsProvider {
     url.searchParams.set('traffic', 'true');
     url.searchParams.set('travelMode', 'car');
     url.searchParams.set('sectionType', 'traffic');
+    // Where to turn, for the heads-up while driving. It comes in the same request, at no extra cost.
+    url.searchParams.set('instructionsType', 'text');
+    url.searchParams.set('language', 'en-US');
     if (alternatives) url.searchParams.set('maxAlternatives', String(alternatives));
     // Without it, the shortest way after a wrong turn often begins with a U-turn. Roads to keep to
     // already say which way to go.
@@ -236,8 +294,9 @@ export class TomTomMapsProvider implements MapsProvider {
     }
 
     const { routes } = routesSchema.parse(await response.json());
-    return routes.map(({ legs, summary, sections }) =>
+    return routes.map(({ legs, summary, sections, guidance }) =>
       toRoute({
+        turns: toTurns(guidance?.instructions),
         legs: legs.map((leg) => leg.summary),
         path: legs.flatMap((leg) =>
           leg.points.map(({ latitude, longitude }) => ({ lat: latitude, lng: longitude })),

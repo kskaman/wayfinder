@@ -362,8 +362,9 @@ computer in December 2026, so they are observations and not a guarantee.
 **Driving**
 
 - Tested with simulated drives and browser tests, not yet in a moving car.
-- No voice, and no spoken or turn-by-turn directions. TomTom's terms require a separate agreement for
-  turn-by-turn directions. The app follows the trip only while the page is open.
+- No voice or spoken directions. The next turn is shown as text, from the instructions that come with
+  TomTom's route. TomTom's terms require a separate agreement for turn-by-turn directions, so this
+  needs one before any public release. The app follows the trip only while the page is open.
 
 **Running it**
 

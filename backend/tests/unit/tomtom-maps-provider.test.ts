@@ -118,6 +118,36 @@ describe('routes', () => {
     );
   });
 
+  it('passes on the turns, but not leaving, arriving or reaching a stop', async () => {
+    const instruction = (pointIndex: number, maneuver: string, message = maneuver) => ({
+      pointIndex,
+      maneuver,
+      message,
+    });
+    const guidance = {
+      instructions: [
+        instruction(0, 'DEPART'),
+        instruction(1, 'TURN_LEFT', 'Turn left onto Queen St'),
+        instruction(1, 'WAYPOINT_REACHED'),
+        instruction(2, 'KEEP_RIGHT', 'Keep right at Water St'),
+        instruction(2, 'SOMETHING_NEW'),
+        instruction(3, 'ARRIVE_RIGHT'),
+        // Not on the line, so it could never be shown at the right place.
+        instruction(9, 'TURN_RIGHT'),
+      ],
+    };
+    const body = { legs: [leg(1000, 60), leg(2000, 120)], summary: {}, guidance };
+    const fetchFn = respondWith({ routes: [body] });
+    const route = await new TomTomMapsProvider('key', fetchFn).computeRoute([a, b, a]);
+
+    expect(route!.turns).toEqual([
+      { at: 1, direction: 'left', text: 'Turn left onto Queen St' },
+      { at: 2, direction: 'slight_right', text: 'Keep right at Water St' },
+    ]);
+    const url = new URL(String(fetchFn.mock.calls[0]![0]));
+    expect(url.searchParams.get('instructionsType')).toBe('text');
+  });
+
   it('passes on the delay and where it is', async () => {
     const jam = { startPointIndex: 1, endPointIndex: 3, sectionType: 'TRAFFIC' };
     const body = {

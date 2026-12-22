@@ -1,4 +1,11 @@
-import type { Coordinates, Place, PlaceSearchRequest, Route } from '@wayfinder/shared';
+import type {
+  Coordinates,
+  Place,
+  PlaceSearchRequest,
+  Route,
+  Turn,
+  TurnDirection,
+} from '@wayfinder/shared';
 import { MAX_PLACE_RESULTS } from '../../config/constants.js';
 import { straightLineM } from '../../utils/geo.js';
 import type { MapsProvider } from './maps-provider.js';
@@ -51,6 +58,53 @@ function simulateLeg(...line: Coordinates[]) {
 const straightRoads = (points: Coordinates[]) =>
   points.slice(1).map((point, i) => [points[i]!, point]);
 
+/** Degrees clockwise from north, treating the earth as flat over a city. */
+const headingOf = (from: Coordinates, to: Coordinates) =>
+  (Math.atan2((to.lng - from.lng) * Math.cos((from.lat * Math.PI) / 180), to.lat - from.lat) *
+    180) /
+  Math.PI;
+
+/** Positive turns right. */
+function turnDirection(before: number, after: number): TurnDirection | null {
+  const angle = ((after - before + 540) % 360) - 180;
+  const side = angle > 0 ? 'right' : 'left';
+  const size = Math.abs(angle);
+  if (size < 20) return null;
+  if (size < 45) return `slight_${side}`;
+  if (size < 135) return side;
+  if (size < 170) return `sharp_${side}`;
+  return 'u_turn';
+}
+
+const TURN_TEXT: Record<TurnDirection, string> = {
+  left: 'Turn left',
+  right: 'Turn right',
+  slight_left: 'Bear left',
+  slight_right: 'Bear right',
+  sharp_left: 'Turn sharp left',
+  sharp_right: 'Turn sharp right',
+  u_turn: 'Make a U-turn',
+  straight: 'Go straight on',
+  roundabout: 'Take the roundabout',
+};
+
+/** Every bend in a made-up road is a turn. Where one road meets the next is a stop, not a turn. */
+function findTurns(roads: Coordinates[][]): Turn[] {
+  const turns: Turn[] = [];
+  let start = 0;
+  for (const road of roads) {
+    for (let i = 1; i < road.length - 1; i++) {
+      const direction = turnDirection(
+        headingOf(road[i - 1]!, road[i]!),
+        headingOf(road[i]!, road[i + 1]!),
+      );
+      if (direction) turns.push({ at: start + i, direction, text: TURN_TEXT[direction] });
+    }
+    start += road.length - 1;
+  }
+  return turns;
+}
+
 /** Another way to the first stop, through a point beside the straight line. */
 function bendFirst(points: Coordinates[]) {
   const [[from, to], ...rest] = straightRoads(points) as [Coordinates[], ...Coordinates[][]];
@@ -81,6 +135,7 @@ export class SimulatedMapsProvider implements MapsProvider {
       legs,
       path: [roads[0]![0]!, ...roads.flatMap((road) => road.slice(1))],
       traffic: null,
+      turns: findTurns(roads),
       stopCount: points.length - 1,
     });
   }

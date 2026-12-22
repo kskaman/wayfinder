@@ -17,6 +17,7 @@ import { DriveNotices } from './DriveNotices';
 import { DrivePanel } from './DrivePanel';
 import { SimulateDrive } from './SimulateDrive';
 import { StopList } from './StopList';
+import { TurnHeadsUp } from './TurnHeadsUp';
 
 type ActiveDriveProps = {
   trip: TripDetail;
@@ -69,15 +70,17 @@ export function ActiveDrive(props: ActiveDriveProps) {
 
   useEffect(() => setPaused(isChanging || isAsking), [setPaused, isChanging, isAsking]);
 
+  // After arrival the map stops following the car, which also clears the line driven so far.
   const car = useMemo(
     () =>
-      fix && {
+      fix &&
+      !hasArrived && {
         location: fix.location,
         route,
         alongM: progress.alongM,
         isOnRoute: route !== undefined && phase === 'driving' && progress.offRouteFixes === 0,
       },
-    [fix, route, phase, progress],
+    [fix, hasArrived, route, phase, progress],
   );
 
   const openChange = () => {
@@ -128,10 +131,11 @@ export function ActiveDrive(props: ActiveDriveProps) {
 
   return (
     <DriveLayout
-      stops={route?.stops ?? stops}
-      route={route ?? plannedRoute}
-      start={car ? undefined : (simulatedStart ?? plannedStart)}
-      car={car}
+      stops={hasArrived ? stops : (route?.stops ?? stops)}
+      // The last route covers only the end of the trip, so the map shows just the stops.
+      route={hasArrived ? undefined : (route ?? plannedRoute)}
+      start={car || hasArrived ? undefined : (simulatedStart ?? plannedStart)}
+      car={car || undefined}
     >
       {isSimulated && (
         <Notice>
@@ -140,6 +144,7 @@ export function ActiveDrive(props: ActiveDriveProps) {
         </Notice>
       )}
       <h1 className="sr-only">Driving</h1>
+      {route && <TurnHeadsUp route={route} progress={progress} />}
       <DrivePanel state={drive.state} arriveBy={arriveBy} />
       <DriveNotices state={drive.state} onRetryLocation={drive.retryLocation} />
 

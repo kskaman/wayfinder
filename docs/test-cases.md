@@ -95,7 +95,7 @@ If any run of a case failed, the failed run is shown.
 
 ## Part 2: the app around the AI
 
-These are 55 of the 267 automated tests (267 pass). They use scripted replies instead of a real model,
+These are 58 of the 272 automated tests (272 pass). They use scripted replies instead of a real model,
 so they are free and run on every code change.
 
 | Case | Topic | Situation | Expected | Actual | Result |
@@ -155,6 +155,9 @@ so they are free and run on every code change.
 | S53 | Location | The phone stops reporting without an error, as after a long wait in a parked car | The app asks it again within 20 seconds, and follows the car from there | As expected | Pass |
 | S54 | Map failure | The map breaks while the page is open | Only the map is replaced by a message, and the trip goes on | As expected | Pass |
 | S55 | Repeated request | A user starts several trips at the same moment | One stays in progress, and the others end | As expected | Pass |
+| S56 | Turn heads-up | A turn comes before the next stop | The turn and its distance are shown. Within 500 m it stands out, is announced, and the phone vibrates once | As expected | Pass |
+| S57 | Turn heads-up | The driver is off the route, at a stop, or past the last turn before a stop | No turn is shown | As expected | Pass |
+| S58 | Turn heads-up | TomTom sends leaving, arriving, an unknown maneuver, or a turn that is not on the line | None of them is shown as a turn | As expected | Pass |
 
 ## Part 3: whole journeys in Chrome
 

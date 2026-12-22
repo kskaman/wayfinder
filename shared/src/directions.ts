@@ -10,11 +10,35 @@ export const routeLegSchema = z.object({
 });
 export type RouteLeg = z.infer<typeof routeLegSchema>;
 
+export const TURN_DIRECTIONS = [
+  'left',
+  'right',
+  'slight_left',
+  'slight_right',
+  'sharp_left',
+  'sharp_right',
+  'u_turn',
+  'straight',
+  'roundabout',
+] as const;
+export type TurnDirection = (typeof TURN_DIRECTIONS)[number];
+
+export const turnSchema = z.object({
+  /** Where the turn is, as a position in `path`. */
+  at: z.number().int().nonnegative(),
+  direction: z.enum(TURN_DIRECTIONS),
+  /** What to do, such as "Turn left onto Queen St". From the maps provider, so shown as text only. */
+  text: z.string().min(1).max(200),
+});
+export type Turn = z.infer<typeof turnSchema>;
+
 export const routeSchema = routeLegSchema.extend({
   /** One leg per stop, in travel order. Driving time only, without time spent at stops. */
   legs: z.array(routeLegSchema).min(1),
   /** The line to draw on the map. */
   path: z.array(coordinatesSchema).min(2),
+  /** In travel order. Leaving and arriving are not turns, because the stops are shown already. */
+  turns: z.array(turnSchema).max(1_000).optional(),
   /** null means the times do not include current traffic. */
   traffic: z
     .object({
